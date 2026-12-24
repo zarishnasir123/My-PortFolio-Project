@@ -1,12 +1,23 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 from django.utils.text import slugify
 
 from common.models import TimeStampedModel
 
-# /projects/featured/ will be an endpoint of its own, so no project may use that slug.
+# /projects/featured/ is an endpoint of its own, so no project may use that slug.
 RESERVED_SLUGS = {"featured"}
+
+# The texts that every published case study has. The title is required anyway, and
+# the other texts stay optional, because not every project needs them.
+REQUIRED_TO_PUBLISH = [
+    "short_description",
+    "full_description",
+    "problem_statement",
+    "solution",
+    "personal_contributions",
+]
 
 
 def validate_slug_not_reserved(value):
@@ -86,6 +97,51 @@ class Project(TimeStampedModel):
         if not self.slug:
             self.slug = self._build_unique_slug()
         super().save(**kwargs)
+
+    def clean_fields(self, exclude=None):
+        """
+        Also refuse a published project that lacks a required text.
+
+        publish() and Django admin run this. The API has the same check in its
+        serializer, because DRF does not run a model's validation.
+        """
+        super().clean_fields(exclude=exclude)
+        if self.status != ProjectStatus.PUBLISHED:
+            return
+        missing = [
+            name
+            for name in REQUIRED_TO_PUBLISH
+            # A form without the field has no place to show the error. The list page
+            # of Django admin is such a form: it edits only the display order.
+            if name not in (exclude or []) and not getattr(self, name).strip()
+        ]
+        if missing:
+            raise ValidationError(
+                {name: "A published project needs this text." for name in missing}
+            )
+
+    def publish(self):
+        """
+        Show the project to visitors. Publishing it again changes nothing.
+
+        Raises ValidationError, and saves nothing, when a required text is missing or
+        a link is not a valid URL.
+        """
+        if self.status == ProjectStatus.PUBLISHED:
+            return
+        self.status = ProjectStatus.PUBLISHED
+        self.published_at = timezone.now()
+        self.full_clean()
+        self.save(update_fields=["status", "published_at", "updated_at"])
+
+    def unpublish(self):
+        """Hide the project from visitors. Its content stays as it is."""
+        if self.status == ProjectStatus.DRAFT:
+            return
+        self.status = ProjectStatus.DRAFT
+        self.is_featured = False
+        self.published_at = None
+        self.save(update_fields=["status", "is_featured", "published_at", "updated_at"])
 
     def _build_unique_slug(self):
         """Return "trackpulse", or "trackpulse-2" and so on when that is taken."""

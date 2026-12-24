@@ -9,4 +9,5 @@ urlpatterns = [
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.profile.urls")),
     path("api/v1/", include("apps.skills.urls")),
+    path("api/v1/", include("apps.projects.urls")),
 ]
