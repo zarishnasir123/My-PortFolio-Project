@@ -1,0 +1,24 @@
+# Environment
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Generated or uploaded at runtime
+/media/
+/staticfiles/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# Notes kept on this computer only
+*.md
