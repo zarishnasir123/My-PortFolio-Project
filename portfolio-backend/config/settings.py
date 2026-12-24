@@ -5,6 +5,7 @@ Every value that differs between development and production comes from the
 environment. Locally those variables are loaded from the .env file.
 """
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -34,6 +35,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Third-party
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     # Local
     "apps.accounts",
     "apps.profile",
@@ -109,9 +111,31 @@ REST_FRAMEWORK = {
     # Deny by default: every view is admin-only unless it opts in to AllowAny,
     # so a forgotten permission_classes rejects requests instead of leaking data.
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
+    # Bearer tokens only. Django admin keeps its session login, but that session
+    # does not open the API.
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication"
+    ],
     # JSON in, JSON out. Upload views will opt in to multipart themselves.
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "TEST_REQUEST_DEFAULT_FORMAT": "json",
+}
+
+
+# API tokens (SimpleJWT)
+
+SIMPLE_JWT = {
+    # Separate from SECRET_KEY, so one can be replaced without touching the other.
+    "SIGNING_KEY": env_required("JWT_SIGNING_KEY"),
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(hours=24),
+    # Every refresh returns a new refresh token and blacklists the one it used.
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "USER_AUTHENTICATION_RULE": "apps.accounts.authentication.is_active_administrator",
+    # Changing the password makes every older token useless.
+    "CHECK_REVOKE_TOKEN": True,
 }
 
 
