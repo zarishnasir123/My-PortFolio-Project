@@ -1,0 +1,146 @@
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.db.models import Q
+from django.utils.text import slugify
+
+from common.models import TimeStampedModel
+
+# /projects/featured/ will be an endpoint of its own, so no project may use that slug.
+RESERVED_SLUGS = {"featured"}
+
+
+def validate_slug_not_reserved(value):
+    if value in RESERVED_SLUGS:
+        raise ValidationError(f'"{value}" is reserved. Choose another slug.', code="reserved")
+
+
+class ProjectStatus(models.TextChoices):
+    DRAFT = "DRAFT", "Draft"
+    PUBLISHED = "PUBLISHED", "Published"
+
+
+class Project(TimeStampedModel):
+    """
+    A technical case study.
+
+    Almost every field is optional, because a draft may be incomplete. Publishing
+    is where completeness gets checked.
+    """
+
+    title = models.CharField(max_length=120)
+    slug = models.SlugField(
+        max_length=140,
+        unique=True,
+        blank=True,
+        validators=[validate_slug_not_reserved],
+        help_text="Leave it blank to build it from the title. Changing it breaks shared links.",
+    )
+    short_description = models.CharField(max_length=300, blank=True)
+    full_description = models.TextField(blank=True)
+    problem_statement = models.TextField(blank=True)
+    solution = models.TextField(blank=True)
+    architecture = models.TextField(blank=True)
+    key_features = models.TextField(blank=True)
+    technical_challenges = models.TextField(blank=True)
+    personal_contributions = models.TextField(blank=True)
+    technologies = models.ManyToManyField(
+        "skills.Skill", through="ProjectSkill", related_name="projects", blank=True
+    )
+    github_url = models.URLField("GitHub URL", blank=True)
+    live_url = models.URLField("live URL", blank=True)
+    api_docs_url = models.URLField("API docs URL", blank=True)
+    cover_image = models.ImageField(upload_to="projects/", blank=True)
+    status = models.CharField(
+        max_length=9, choices=ProjectStatus.choices, default=ProjectStatus.DRAFT
+    )
+    is_featured = models.BooleanField("featured", default=False)
+    display_order = models.PositiveSmallIntegerField(default=0)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["display_order", "-id"]
+        constraints = [
+            # choices is only checked by forms and serializers, not by PostgreSQL.
+            models.CheckConstraint(
+                condition=Q(status__in=ProjectStatus.values),
+                name="project_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(is_featured=False) | Q(status=ProjectStatus.PUBLISHED),
+                name="project_featured_must_be_published",
+                violation_error_message="Only a published project can be featured.",
+            ),
+            models.CheckConstraint(
+                condition=Q(status=ProjectStatus.DRAFT) | Q(published_at__isnull=False),
+                name="project_published_has_date",
+                violation_error_message="A published project needs a publication date.",
+            ),
+        ]
+
+    def __str__(self):
+        return self.title
+
+    def save(self, **kwargs):
+        # Only an empty slug is filled in. Renaming a project keeps its slug,
+        # so links that were already shared still work.
+        if not self.slug:
+            self.slug = self._build_unique_slug()
+        super().save(**kwargs)
+
+    def _build_unique_slug(self):
+        """Return "trackpulse", or "trackpulse-2" and so on when that is taken."""
+        base = slugify(self.title)[:120] or "project"
+        others = Project.objects.exclude(pk=self.pk)
+        slug = base
+        number = 2
+        while slug in RESERVED_SLUGS or others.filter(slug=slug).exists():
+            slug = f"{base}-{number}"
+            number += 1
+        return slug
+
+
+class ProjectSkill(models.Model):
+    """
+    Links a project to one of its technologies.
+
+    A plain ManyToManyField would drop the links silently when a skill is deleted.
+    PROTECT blocks that until the skill has been removed from every project.
+    """
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="project_skills"
+    )
+    skill = models.ForeignKey(
+        "skills.Skill", on_delete=models.PROTECT, related_name="project_skills"
+    )
+
+    class Meta:
+        verbose_name = "technology"
+        verbose_name_plural = "technologies"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "skill"], name="project_skill_unique_pair"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.skill} in {self.project}"
+
+
+class ProjectImage(models.Model):
+    """A screenshot in a project's case study."""
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="images"
+    )
+    image = models.ImageField(upload_to="projects/")
+    caption = models.CharField(max_length=200, blank=True)
+    alt_text = models.CharField("alternative text", max_length=200)
+    display_order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["display_order", "id"]
+
+    def __str__(self):
+        return self.alt_text
