@@ -1,0 +1,98 @@
+.step h3 {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.625rem, 2.8vw, 2.375rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.when {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--accent);
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.text {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.75rem;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+/* ---- While the story plays ---- */
+
+:global(:root[data-story]) .steps {
+  display: grid;
+  align-items: start;
+  padding-top: clamp(0.875rem, 2.6svh, 1.75rem);
+  border-top: 1px solid var(--line);
+}
+
+:global(:root[data-story]) .step {
+  grid-area: 1 / 1;
+}
+
+:global(:root[data-story]) .text {
+  font-size: clamp(1rem, 1.25vw, 1.1875rem);
+}
+
+/* ---- Without the story: stops along one line ---- */
+
+:global(:root:not([data-story])) .journey {
+  padding: 0 var(--gutter) var(--section);
+}
+
+:global(:root:not([data-story])) .scene {
+  padding-top: clamp(3rem, 6vw, 5rem);
+  border-top: 1px solid var(--line);
+}
+
+:global(:root:not([data-story])) .steps {
+  position: relative;
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+
+:global(:root:not([data-story])) .step {
+  position: relative;
+  max-width: 43rem;
+  padding: 0 0 clamp(2.5rem, 5vw, 4rem) 2.75rem;
+}
+
+:global(:root:not([data-story])) .step:last-child {
+  padding-bottom: 0;
+}
+
+:global(:root:not([data-story])) .step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: 0.75rem auto -0.75rem 0.4375rem;
+  width: 2px;
+  background: var(--accent);
+}
+
+:global(:root:not([data-story])) .step::before {
+  content: "";
+  position: absolute;
+  inset: 0.625rem auto auto 0;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* What is going on right now. */
+:global(:root:not([data-story])) .step:last-child::before {
+  background: var(--available);
+}
+
+/* On a wide window the way starts to the right, where the text of the page is. */
+@media (min-width: 60rem) {
+  :global(:root:not([data-story])) .steps {
+    margin-left: calc((100% + 2.5rem) * 2 / 9);
+  }
+}

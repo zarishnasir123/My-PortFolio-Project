@@ -1,0 +1,19 @@
+.note {
+  position: fixed;
+  /* Above the button of Next.js, which is only there during development too. */
+  inset: auto auto 4rem 0.75rem;
+  z-index: 12;
+  max-width: min(24rem, calc(100vw - 1.5rem));
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.8125rem;
+}
+
+.note summary {
+}
+
+.note p {
+  padding-block: 0.375rem;
+}

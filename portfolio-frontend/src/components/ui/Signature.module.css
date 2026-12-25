@@ -1,0 +1,59 @@
+.signature {
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dot,
+.heart {
+  fill: currentColor;
+  stroke: none;
+}
+
+.heart {
+  fill: var(--heart);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-reveal="waiting"]) .signature {
+    visibility: hidden;
+  }
+
+  :global([data-reveal="shown"]) .signature > path {
+    stroke-dasharray: 1 2;
+    animation: write var(--time) linear var(--start) both;
+  }
+
+  :global([data-reveal="shown"]) .dot {
+    animation: appear 200ms 1.7s backwards;
+  }
+
+  :global([data-reveal="shown"]) .heart {
+    animation: pop 500ms var(--ease) 1.8s backwards;
+  }
+}
+
+@keyframes write {
+  from {
+    /* A little more than 1, or the round end of the pen would show too early. */
+    stroke-dashoffset: 1.1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    scale: 0;
+  }
+}

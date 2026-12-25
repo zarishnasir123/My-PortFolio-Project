@@ -1,0 +1,20 @@
+.now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem 1.5rem;
+}
+
+.photo {
+  position: relative;
+  width: 10rem;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  background: var(--paper);
+}
+
+.photo img {
+  object-fit: cover;
+}

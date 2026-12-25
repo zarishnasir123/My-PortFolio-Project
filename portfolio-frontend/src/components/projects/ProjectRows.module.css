@@ -1,0 +1,50 @@
+.rows {
+  border-bottom: 1px solid var(--line);
+}
+
+.row {
+  position: relative;
+  display: grid;
+  gap: 0.75rem 2.5rem;
+  padding: 2rem 3.5rem 2rem 0;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.row h3 {
+  justify-self: start;
+  color: var(--accent);
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.row p {
+  text-wrap: pretty;
+}
+
+.row .technologies {
+  color: var(--ink-soft);
+}
+
+.row svg {
+  position: absolute;
+  inset: 2.25rem 0 auto auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--accent);
+  transition: translate 400ms var(--ease);
+}
+
+.row:hover svg {
+  translate: 0.375rem;
+}
+
+@media (min-width: 60rem) {
+  .row {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr);
+    align-items: baseline;
+  }
+}

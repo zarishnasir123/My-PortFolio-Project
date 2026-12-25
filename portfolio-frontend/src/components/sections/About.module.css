@@ -1,0 +1,125 @@
+.introduction {
+  font-family: var(--font-display), Georgia, serif;
+  letter-spacing: -0.015em;
+}
+
+.photo {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  max-width: 20rem;
+  margin-bottom: 2rem;
+  overflow: hidden;
+}
+
+.photo img {
+  object-fit: cover;
+}
+
+.facts {
+  display: grid;
+  gap: 1.125rem;
+}
+
+.facts > div {
+  padding-top: 1.125rem;
+  border-top: 1px solid var(--line);
+}
+
+.facts dt {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.facts dd {
+  margin-top: 0.125rem;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.facts a {
+  margin-right: 1.25rem;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.facts a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* ---- While the story plays ---- */
+
+:global(:root[data-story]) .introduction {
+  font-size: max(0.9375rem, min(4.5vw, 2.05svh));
+  line-height: 1.42;
+}
+
+/* The laptop already shows who she is, so on a phone the text does not say it again. */
+:global(:root[data-story]) .side {
+  display: none;
+}
+
+@media (min-width: 60rem) and (min-aspect-ratio: 11 / 10) {
+  :global(:root[data-story]) .introduction {
+    font-size: clamp(1rem, min(1.68vw, 3svh), 2rem);
+  }
+
+  :global(:root[data-story]) .side {
+    display: block;
+    margin-top: 2.25rem;
+  }
+
+  :global(:root[data-story]) .photo {
+    display: none;
+  }
+
+  :global(:root[data-story]) .facts {
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem 1.5rem;
+  }
+
+  :global(:root[data-story]) .facts > div {
+    padding-top: 0.75rem;
+  }
+}
+
+/* ---- Without the story ---- */
+
+:global(:root:not([data-story])) .about {
+  padding: var(--section) var(--gutter);
+}
+
+/* On a phone the text comes first, and the facts below it. */
+:global(:root:not([data-story])) .scene {
+  display: grid;
+  gap: clamp(3rem, 7vw, 6.5rem) clamp(3rem, 7vw, 7rem);
+}
+
+:global(:root:not([data-story])) .start {
+  display: contents;
+}
+
+:global(:root:not([data-story])) .side {
+  order: 1;
+}
+
+:global(:root:not([data-story])) .introduction {
+  max-width: 34em;
+  font-size: clamp(1.375rem, 2.5vw, 2.25rem);
+  line-height: 1.38;
+}
+
+@media (min-width: 60rem) {
+  :global(:root:not([data-story])) .scene {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 7fr);
+    align-items: start;
+  }
+
+  :global(:root:not([data-story])) .start > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  :global(:root:not([data-story])) .side {
+    order: 0;
+  }
+}

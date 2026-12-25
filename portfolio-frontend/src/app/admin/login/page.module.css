@@ -1,0 +1,50 @@
+.login {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  min-height: 100svh;
+  padding: 2rem 1.25rem;
+}
+
+.panel {
+  width: min(100%, 26rem);
+  padding: clamp(1.5rem, 5vw, 2.5rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--raised);
+}
+
+.badge {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--button-ink);
+}
+
+.badge svg {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.panel h1 {
+  margin-top: 1.25rem;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.text {
+  margin: 0.375rem 0 1.75rem;
+  color: var(--ink-soft);
+}
+
+.back {
+  color: var(--ink-soft);
+  text-underline-offset: 0.3em;
+}

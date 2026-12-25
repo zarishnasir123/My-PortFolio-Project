@@ -1,0 +1,72 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.375rem 0.375rem 0.375rem 1.375rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--button-ink);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 160ms;
+}
+
+.button svg {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  transition: translate 300ms var(--ease);
+}
+
+.button:hover {
+  background: var(--button-hover);
+}
+
+.button:hover svg {
+  translate: 0.125rem;
+}
+
+.button:focus-visible {
+  outline-color: var(--accent);
+  border-radius: 999px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.link > span {
+  padding-block: 0.125rem;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat;
+}
+
+.link svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  transition: translate 300ms var(--ease);
+}
+
+.link:hover svg {
+  translate: 0.125rem -0.125rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .link:hover > span {
+    animation: underline 600ms var(--ease);
+  }
+}
+
+@keyframes underline {
+  from {
+    background-size: 0 1px;
+  }
+}

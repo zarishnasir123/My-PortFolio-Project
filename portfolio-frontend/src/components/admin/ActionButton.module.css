@@ -1,0 +1,37 @@
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.button {
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.button:hover {
+  background: var(--line);
+}
+
+.button[aria-disabled] {
+  cursor: progress;
+}
+
+.action p {
+  color: var(--available);
+  font-weight: 500;
+}
+
+.action p:empty {
+  display: none;
+}
+
+.action p[data-status="failed"] {
+  color: var(--error);
+}

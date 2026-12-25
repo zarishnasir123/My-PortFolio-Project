@@ -1,0 +1,302 @@
+{
+  "profile": {
+    "full_name": "Zarish Nasir",
+    "professional_title": "Backend Engineer",
+    "short_bio": "Backend engineer from Gujranwala, Pakistan. I build the part of an app that nobody sees: APIs, data and events, with Python, Django, PostgreSQL and Apache Kafka.",
+    "introduction": "I am Zarish, a software engineer from Gujranwala, Pakistan. What interests me most is the backend: the part of an app that nobody sees, and that everything else depends on.\n\nI like to think about what should happen when two people press the same button at the same moment, when a message arrives twice, or when a payment stops halfway. Then I build the system so that it still does the right thing.\n\nI work with Python and Django, keep data in PostgreSQL, and use Apache Kafka when the parts of a system have to talk to each other. And when something new makes me curious, I build something with it.",
+    "email": "",
+    "location": "GIFT University, Gujranwala",
+    "github_url": "https://github.com/zarishnasir123",
+    "linkedin_url": "https://www.linkedin.com/in/zarish-nasir-43160a430",
+    "open_to_work": false,
+    "photo_url": null
+  },
+  "projects": [
+    {
+      "title": "TrackPulse",
+      "slug": "trackpulse",
+      "short_description": "A real-time delivery and fleet tracking platform. It finds a nearby rider for each order by itself, and everyone follows the delivery live on a map.",
+      "technologies": [
+        {
+          "id": 12,
+          "name": "Apache Kafka"
+        },
+        {
+          "id": 4,
+          "name": "Django"
+        },
+        {
+          "id": 10,
+          "name": "PostgreSQL"
+        },
+        {
+          "id": 1,
+          "name": "Python"
+        },
+        {
+          "id": 18,
+          "name": "Redis"
+        }
+      ],
+      "github_url": "https://github.com/zarishnasir123/TrackPulse",
+      "live_url": "",
+      "published_at": "2026-12-25T13:05:36.009656Z",
+      "full_description": "A customer places an order with a pickup and a drop-off. The system offers it to a nearby rider, the customer follows the rider live, and a 6-digit code confirms the handover at the door. Dispatchers see every rider and order on a live map and step in when no rider accepts.\n\nMy main goal was to learn how Apache Kafka works in practice.\n\nTrackPulse is not deployed online. The whole system needs about 4 GB of memory, more than free hosting offers, so it runs on my own computer with a GPS simulator for the riders.",
+      "problem_statement": "Each order needs a free rider nearby, the customer needs to see where the delivery is, and one rider must never be booked for two orders at the same moment.",
+      "solution": "A dispatch worker searches for free riders in rings of 3, 6 and 10 km, compares drive times on the city's road network, reserves the best rider and sends an offer. If there is no answer, the next rider is asked. If nobody accepts, a dispatcher takes over. Rider positions travel through Kafka and Redis to the customer's map over WebSockets.",
+      "architecture": "- Django API with PostgreSQL as the main database.\n- A transactional outbox: events are saved in PostgreSQL first, then a publisher sends them to Kafka.\n- Three Kafka brokers and four topics, with consumers for tracking, notifications and analytics.\n- A separate dispatch worker that finds and reserves riders.\n- Redis and Django Channels send live positions to a React app over WebSockets.",
+      "key_features": "- Automatic rider search, with 30 seconds to answer each offer\n- Live rider position on the customer's map\n- Step-by-step delivery for the rider, with a GPS check within 100 m\n- One-time handover code at the door\n- Dispatcher dashboard with a live map, reported problems and daily numbers",
+      "technical_challenges": "- **Double booking:** database constraints and row locks keep a rider from getting two orders at once.\n- **Duplicate and failed events:** consumers are safe against duplicate events, and failed ones go to dead-letter topics with replay.\n- **Login security:** short-lived access token, rotating refresh token in an HttpOnly cookie, CSRF protection and rate limits.",
+      "personal_contributions": "- Built the backend that finds a nearby rider for each order and tracks the delivery to the door.\n- Used Kafka for order and delivery events, with duplicate checks and retries for failed events.\n- Used PostgreSQL transactions and row locks so a rider cannot be booked for two orders at once.\n- Also worked on the React frontend.",
+      "api_docs_url": ""
+    },
+    {
+      "title": "BugNova",
+      "slug": "bugnova",
+      "short_description": "A bug triage and release readiness system. It moves every bug through triage, development and independent QA, and blocks a release until every selected bug has a verified fix.",
+      "technologies": [
+        {
+          "id": 4,
+          "name": "Django"
+        },
+        {
+          "id": 10,
+          "name": "PostgreSQL"
+        },
+        {
+          "id": 1,
+          "name": "Python"
+        },
+        {
+          "id": 15,
+          "name": "Swagger"
+        },
+        {
+          "id": 6,
+          "name": "JWT authentication"
+        }
+      ],
+      "github_url": "https://github.com/zarishnasir123/bugnova",
+      "live_url": "https://zarish-nasir12.alwaysdata.net/bugnova/",
+      "published_at": "2026-12-25T13:05:36.056310Z",
+      "full_description": "Each project has its own Lead, Developer and QA members. A bug moves through one fixed workflow, NEW, TRIAGED, IN_PROGRESS, READY_FOR_QA and CLOSED, and only the right role can make each move.\n\nThe backend is a Django and PostgreSQL JSON API with Swagger documentation. A React and TypeScript dashboard uses it. The live app runs on Alwaysdata.",
+      "problem_statement": "Small teams often track bugs in chat threads or spreadsheets. The developer who wrote a fix ends up marking it as done, QA checks a version that has already changed, and nobody can say with confidence whether a release is safe to ship.",
+      "solution": "BugNova puts the process into the backend. The person who submitted a fix cannot verify it, and a QA decision about an older fix is rejected. Approving a release checks every bug again under a lock and lists whatever still blocks it.",
+      "architecture": "- Thin views parse and validate requests.\n- Services run every state change in a transaction, with row locks and an audit event.\n- Selectors and analytics hold the read-only queries.\n- PostgreSQL constraints enforce the rules as well as the code.\n- Rate limit counters live in PostgreSQL, so no Redis is needed.",
+      "key_features": "- Lead, Developer and QA roles per project\n- Controlled bug workflow with independent QA verification\n- Release approval gate with a list of blockers\n- Audit history and 7, 30 and 90-day trends\n- JWT login with rotating refresh tokens",
+      "technical_challenges": "- **Two people, one bug:** each workflow step locks the rows with `select_for_update()` and checks role and status again under the lock.\n- **Outdated QA decisions:** QA sends the fix attempt it reviewed. If a newer fix exists, the API answers 409.\n- **Stolen refresh tokens:** only digests are stored, and reusing an old token revokes the whole session.\n- **Slow analytics:** the numbers of a release now come from a few SQL statements instead of dozens.",
+      "personal_contributions": "- Built a REST API with Swagger docs that blocks a release until every fix passes QA.\n- Added JWT login with refresh token rotation, and separate permissions for leads, developers and QA.\n- Used transactions and row locks to keep a bug's status correct when two people update it at once.\n- Also worked on the React frontend.",
+      "api_docs_url": "https://zarish-nasir12.alwaysdata.net/bugnova/api/docs/"
+    },
+    {
+      "title": "BookMark Management System",
+      "slug": "bookmark-management-system",
+      "short_description": "A web app and JSON API for saving, organizing and sharing links. Bookmarks stay private unless their owner shares them on a public Explore page.",
+      "technologies": [
+        {
+          "id": 4,
+          "name": "Django"
+        },
+        {
+          "id": 1,
+          "name": "Python"
+        },
+        {
+          "id": 11,
+          "name": "SQLite"
+        },
+        {
+          "id": 6,
+          "name": "JWT authentication"
+        }
+      ],
+      "github_url": "https://github.com/zarishnasir123/bookmark-management-system",
+      "live_url": "https://zarish-nasir12.alwaysdata.net/",
+      "published_at": "2026-12-25T13:05:36.059283Z",
+      "full_description": "BookMark gives each user a private, searchable collection of links with notes, categories and tags. Single bookmarks can be shared on a public Explore page and made private again at any time. The same features work in the browser and through a JWT-authenticated JSON API.\n\nIt was my first independent backend portfolio project. The live demo runs on Alwaysdata.",
+      "problem_statement": "Useful links end up scattered across browser bookmarks, chats and notes, and are hard to find again.",
+      "solution": "One collection per user, searchable by title, URL or notes, with filters for category, tag and visibility. Every private query is limited to its owner, so another user's bookmark answers 404, the same as one that does not exist.",
+      "architecture": "- A Django monolith with two entry points, the browser pages and the JSON API.\n- Both use the same services and querysets, so validation and ownership rules live in one place.\n- SQLite through the Django ORM, with constraints and indexes.\n- Sessions with CSRF protection in the browser, Bearer tokens in the API.",
+      "key_features": "- Create, edit, delete and favorite bookmarks with a category, tags and notes\n- Search, filters, sorting and pagination\n- Dashboard with totals, recent bookmarks and top categories\n- Public Explore page for shared bookmarks\n- Registration, profile editing and password change, in the browser and through the API",
+      "technical_challenges": "- **Refresh token reuse:** a refresh token works once, even when two requests use it at the same moment.\n- **Password change:** a token version per user ends every existing token at once.\n- **Query count:** a long list needs as many queries as a short one.",
+      "personal_contributions": "- Built an app and API for saving, searching and sharing links, with each user's private data kept separate.",
+      "api_docs_url": "https://github.com/zarishnasir123/bookmark-management-system/blob/main/backend/API.md"
+    },
+    {
+      "title": "LawFlow",
+      "slug": "lawflow",
+      "short_description": "A case management platform for Pakistan's civil and family courts, built as a final-year team project. Cases are prepared, signed, submitted and tracked online. Hearings still take place in person.",
+      "technologies": [
+        {
+          "id": 10,
+          "name": "PostgreSQL"
+        },
+        {
+          "id": 2,
+          "name": "JavaScript"
+        },
+        {
+          "id": 8,
+          "name": "Node.js"
+        },
+        {
+          "id": 9,
+          "name": "Express"
+        }
+      ],
+      "github_url": "https://github.com/zarishnasir123/LawFlow",
+      "live_url": "",
+      "published_at": "2026-12-25T13:05:36.061622Z",
+      "full_description": "A lawyer builds the case file on the platform, the client e-signs it, and the lawyer submits it to the court registrar. After that, both follow the case and its hearing dates from their dashboards.\n\nLawFlow is a final-year team project with four roles: client, lawyer, registrar and admin. It does not file cases into the court's own system and does not hold hearings online. Payments run in the Safepay sandbox, and payouts to lawyers are simulated.",
+      "problem_statement": "Getting a case into court in Pakistan is a paper-heavy, in-person process. A lawyer drafts the petition by hand, gets the client to sign physical copies and takes the file to the registrar's office, and then everyone keeps phoning to find out the next hearing date.",
+      "solution": "LawFlow moves the steps before the courtroom online: preparing the case from court templates, e-signatures, submission to the registrar, and tracking of status and hearing dates. The registrar accepts a case or returns it with remarks, and schedules the hearings.",
+      "architecture": "- One Node.js and Express backend with a REST API and a WebSocket chat server.\n- PostgreSQL hosted on Supabase, with private file storage.\n- Every backend module has the same layers: routes, validators, controller, service, database.\n- Two React apps, one for clients, lawyers and registrars, and a separate one for admins.",
+      "key_features": "- Lawyer verification by an admin, and a directory of verified lawyers\n- Real-time chat with documents and voice notes\n- Case files from Word templates, e-signed into one PDF\n- Registrar review and hearing scheduling\n- Fees, installments, platform commission and lawyer payouts",
+      "technical_challenges": "- **Access control:** roles and ownership are checked in the backend. The role in the frontend is only a display hint.\n- **Payments:** each payment is verified server to server, so a client cannot fake one.\n- **Courtroom conflicts:** a courtroom cannot be booked twice for the same time.",
+      "personal_contributions": "- Built role-based access control for four user roles: clients, lawyers, court registrars and admins.\n- Built the backend for chat, notifications, online payments, lawyer payouts and the admin dashboard.",
+      "api_docs_url": ""
+    }
+  ],
+  "skillGroups": [
+    {
+      "id": 1,
+      "name": "Languages",
+      "skills": [
+        {
+          "id": 1,
+          "name": "Python",
+          "description": ""
+        },
+        {
+          "id": 2,
+          "name": "JavaScript",
+          "description": ""
+        },
+        {
+          "id": 3,
+          "name": "SQL",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Backend",
+      "skills": [
+        {
+          "id": 4,
+          "name": "Django",
+          "description": ""
+        },
+        {
+          "id": 5,
+          "name": "REST APIs",
+          "description": ""
+        },
+        {
+          "id": 6,
+          "name": "JWT authentication",
+          "description": ""
+        },
+        {
+          "id": 7,
+          "name": "Role-based access control",
+          "description": ""
+        },
+        {
+          "id": 8,
+          "name": "Node.js",
+          "description": ""
+        },
+        {
+          "id": 9,
+          "name": "Express",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Database",
+      "skills": [
+        {
+          "id": 10,
+          "name": "PostgreSQL",
+          "description": ""
+        },
+        {
+          "id": 11,
+          "name": "SQLite",
+          "description": ""
+        },
+        {
+          "id": 18,
+          "name": "Redis",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Messaging",
+      "skills": [
+        {
+          "id": 12,
+          "name": "Apache Kafka",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Testing",
+      "skills": [
+        {
+          "id": 13,
+          "name": "Automated testing",
+          "description": ""
+        },
+        {
+          "id": 14,
+          "name": "Manual API testing",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Tools",
+      "skills": [
+        {
+          "id": 15,
+          "name": "Swagger",
+          "description": ""
+        },
+        {
+          "id": 16,
+          "name": "Git",
+          "description": ""
+        },
+        {
+          "id": 17,
+          "name": "GitHub",
+          "description": ""
+        }
+      ]
+    }
+  ],
+  "education": [
+    {
+      "id": 1,
+      "institution": "GIFT University, Gujranwala, Pakistan",
+      "degree": "BS",
+      "field_of_study": "Software Engineering",
+      "start_year": 2022,
+      "end_year": 2026,
+      "cgpa": null,
+      "cgpa_scale": "4.00",
+      "description": "Final-year team project: LawFlow, a court case management platform.",
+      "display_order": 0
+    }
+  ]
+}

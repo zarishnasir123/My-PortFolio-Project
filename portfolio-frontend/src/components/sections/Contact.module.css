@@ -1,0 +1,130 @@
+.ways {
+  max-width: 28rem;
+  margin-top: 2.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.ways a {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 0.875rem;
+  border-top: 1px solid var(--line);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.name {
+  flex: none;
+  width: 5rem;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.ways svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-left: auto;
+  color: var(--accent);
+  transition: translate 300ms var(--ease);
+}
+
+.ways a:hover {
+  color: var(--accent);
+}
+
+.ways a:hover svg {
+  translate: 0.125rem -0.125rem;
+}
+
+/* ---- While the story plays ---- */
+
+:global(:root[data-story]) .columns {
+  display: grid;
+  gap: 2rem;
+}
+
+/*
+ * In a narrow window it is longer than the window, so it scrolls over the desk like any page.
+ * Once the message has been sent, only the desk and the confirmation are left.
+ */
+@media (max-width: 59.98rem), (max-aspect-ratio: 11 / 10) {
+  :global(:root[data-story]) .contact {
+    --desk: 44svh;
+    height: auto;
+  }
+
+  :global(:root[data-story]) .columns:has([data-sent]) .invitation {
+    display: none;
+  }
+
+  :global(:root[data-story]) .contact .scene {
+    position: relative;
+    height: auto;
+    padding-top: var(--desk);
+  }
+
+  :global(:root[data-story]) .contact .columns:not(:has([data-sent])) {
+    padding-bottom: 5rem;
+  }
+}
+
+/* Otherwise all of it has to fit into the window: the heading, the form, and the other ways in one row. */
+@media (min-width: 60rem) and (min-aspect-ratio: 11 / 10) {
+  :global(:root[data-story]) .contact {
+    --title: clamp(1.75rem, min(2.9vw, 5.8svh), 3.5rem);
+  }
+
+  :global(:root[data-story]) .columns {
+    gap: clamp(1rem, 3svh, 2.25rem);
+  }
+
+  :global(:root[data-story]) .invitation {
+    display: contents;
+  }
+
+  :global(:root[data-story]) .ways {
+    display: flex;
+    order: 1;
+    gap: 1.75rem;
+    max-width: none;
+    margin: 0;
+    border: 0;
+  }
+
+  :global(:root[data-story]) .ways a {
+    gap: 0.25rem;
+    padding: 0.25rem 0;
+    border: 0;
+  }
+
+  :global(:root[data-story]) .name {
+    width: auto;
+    color: inherit;
+    font-weight: 500;
+  }
+
+  /* The address itself is in the link. */
+  :global(:root[data-story]) .address {
+    display: none;
+  }
+}
+
+/* ---- Without the story ---- */
+
+:global(:root:not([data-story])) .contact {
+  padding: var(--section) var(--gutter);
+}
+
+:global(:root:not([data-story])) .columns {
+  display: grid;
+  gap: 4rem clamp(3rem, 8vw, 8rem);
+}
+
+@media (min-width: 64rem) {
+  :global(:root:not([data-story])) .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

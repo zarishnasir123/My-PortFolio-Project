@@ -1,0 +1,26 @@
+/* A dot and a word. The colour alone would not say it to everybody. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.badge:is([data-status="PUBLISHED"], [data-status="NEW"]) {
+  color: var(--available);
+}
+
+.badge:is([data-status="PUBLISHED"], [data-status="NEW"])::before {
+  background: currentColor;
+}

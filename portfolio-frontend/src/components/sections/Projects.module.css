@@ -1,0 +1,15 @@
+.code {
+  margin-top: 2rem;
+}
+
+/* It covers the desk of the story while it passes by. */
+.others {
+  position: relative;
+  z-index: 2;
+  padding: clamp(3.5rem, 7vw, 6rem) var(--gutter);
+  background: var(--paper);
+}
+
+:global(:root:not([data-story])) .heading {
+  padding: clamp(2rem, 4vw, 4rem) var(--gutter) clamp(3.5rem, 7vw, 6rem);
+}

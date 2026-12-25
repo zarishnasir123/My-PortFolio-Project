@@ -1,0 +1,107 @@
+/*
+ * All rules here are for the time while the story plays. Without it, the sections have
+ * their own stylesheets.
+ */
+:global(:root[data-story]) .beat {
+  --title: clamp(2rem, 3.7vw, 4.25rem);
+
+  height: calc(100svh + var(--steps) * var(--pace));
+}
+
+:global(:root[data-story]) .scene {
+  position: sticky;
+  top: 0;
+  /* In front of the desk, which is a layer of its own. See Story.module.css. */
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  height: 100svh;
+  padding: 0 var(--gutter) max(1.25rem, 3svh);
+  overflow: clip;
+}
+
+/* A scene without a heading of its own holds all of its steps at one place. */
+:global(:root[data-story]) .scene > .step {
+  grid-area: 1 / 1;
+  align-self: end;
+}
+
+/* The engine tells every step how much of it is there, and how far away it still is. */
+:global(:root[data-story]) .step {
+  opacity: var(--here, 0);
+}
+
+/* A heading that stays while its steps change comes and goes with the first and the last one. */
+:global(:root[data-story]) .scene[data-side] > :first-child {
+  opacity: var(--here, 0);
+  translate: 0 calc(var(--way, 0) * 1.5rem);
+}
+
+/* The parts of a text come one after the other: each one has a longer way than the last. */
+:global(:root[data-story]) .step > * {
+  translate: 0 calc(var(--way, 0) * var(--far, 1) * 1.5rem);
+}
+
+:global(:root[data-story]) .step > :nth-child(2) {
+  --far: 2;
+}
+
+:global(:root[data-story]) .step > :nth-child(3) {
+  --far: 3;
+}
+
+:global(:root[data-story]) .step > :nth-child(n + 4) {
+  --far: 4;
+}
+
+/* And it has the space below it to itself. */
+:global(:root[data-story]) .scene[data-side] > :first-child {
+  padding-bottom: clamp(1rem, 3.4svh, 2.5rem);
+}
+
+/* In a narrow window the text lies on the paper, and the desk fades out above it. */
+@media (max-width: 59.98rem), (max-aspect-ratio: 11 / 10) {
+  :global(:root[data-story]) .scene {
+    padding: 0;
+  }
+
+  :global(:root[data-story]) .scene > * {
+    --fade: 3.25rem;
+
+    padding: var(--fade) var(--gutter) max(1.25rem, 3svh);
+    background: linear-gradient(transparent, var(--paper) var(--fade));
+  }
+
+  :global(:root[data-story]) .scene[data-side] > * + * {
+    padding-top: 0;
+    border: 0;
+    background: var(--paper);
+  }
+}
+
+/* The same window as WIDE_WINDOW in lib/story/engine.ts: the text stands beside the picture. */
+@media (min-width: 60rem) and (min-aspect-ratio: 11 / 10) {
+  :global(:root[data-story]) .scene {
+    align-content: center;
+    padding-block: 5.5rem 2.5rem;
+  }
+
+  :global(:root[data-story]) .scene > .step {
+    align-self: center;
+  }
+
+  :global(:root[data-story]) .scene[data-side] > *,
+  :global(:root[data-story]) .step[data-side] {
+    width: min(38vw, 40rem);
+  }
+
+  :global(:root[data-story]) .scene[data-side="right"] > *,
+  :global(:root[data-story]) .step[data-side="right"] {
+    justify-self: end;
+  }
+
+  :global(:root[data-story]) .step[data-side="both"] {
+    width: 100%;
+  }
+}

@@ -1,0 +1,46 @@
+.gallery {
+  display: grid;
+  gap: clamp(2.5rem, 5vw, 4.5rem);
+  margin-top: 2rem;
+}
+
+/* The API does not say how large a picture is, so the frame has a fixed shape and all of
+   the picture fits into it. */
+.frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--raised);
+}
+
+.frame img {
+  object-fit: contain;
+}
+
+.picture figcaption {
+  margin-top: 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  text-wrap: pretty;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .picture[data-reveal="waiting"] .frame {
+    clip-path: inset(0 0 100%);
+  }
+
+  .picture[data-reveal="waiting"] img {
+    scale: 1.08;
+  }
+
+  .picture[data-reveal="shown"] .frame {
+    clip-path: inset(0);
+    transition: clip-path 1200ms var(--ease);
+  }
+
+  .picture[data-reveal="shown"] img {
+    transition: scale 1600ms var(--ease);
+  }
+}

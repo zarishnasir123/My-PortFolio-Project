@@ -1,0 +1,64 @@
+.footer {
+  position: relative;
+  /* It covers the desk of the story, which stays in the window. */
+  z-index: 2;
+  padding: clamp(4rem, 9vw, 8rem) var(--gutter) 2.25rem;
+  background: var(--desk);
+  color: var(--desk-ink);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 4rem;
+}
+
+.signature {
+  width: min(100%, clamp(16rem, 40vw, 36rem));
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem clamp(3rem, 6vw, 6rem);
+}
+
+.links h2 {
+  margin-bottom: 0.75rem;
+  color: color-mix(in srgb, currentColor 72%, transparent);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.links a {
+  display: block;
+  padding-block: 0.25rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.3em;
+  transition: text-decoration-color 160ms;
+}
+
+.links a:hover {
+  text-decoration-color: currentColor;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 2.5rem;
+  margin-top: clamp(3rem, 7vw, 6rem);
+  padding-top: 1.5rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  color: color-mix(in srgb, currentColor 80%, transparent);
+  font-size: 0.9375rem;
+  text-wrap: pretty;
+}
+
+.note a {
+  text-underline-offset: 0.25em;
+}

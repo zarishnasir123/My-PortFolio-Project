@@ -1,0 +1,49 @@
+.next a {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  padding: clamp(4rem, 8vw, 7rem) var(--gutter);
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+  text-decoration: none;
+}
+
+.label {
+  color: var(--ink-soft);
+}
+
+.title {
+  color: var(--accent);
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(2.5rem, 7vw, 6.5rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.description {
+  max-width: 34em;
+  padding-right: 3rem;
+  font-size: 1.125rem;
+  text-wrap: pretty;
+}
+
+.next svg {
+  position: absolute;
+  right: var(--gutter);
+  bottom: clamp(4rem, 8vw, 7rem);
+  width: clamp(2rem, 4vw, 3.5rem);
+  height: clamp(2rem, 4vw, 3.5rem);
+  color: var(--accent);
+  transition: translate 500ms var(--ease);
+}
+
+.next a:hover svg {
+  translate: 0.75rem;
+}
+
+.next a:focus-visible {
+  outline-offset: -6px;
+}

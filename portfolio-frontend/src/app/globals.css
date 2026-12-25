@@ -1,0 +1,240 @@
+/*
+ * One theme: nearly black, like the hair of the character, with the maroon of her hoodie and
+ * the cream of her headphones.
+ */
+:root {
+  color-scheme: dark;
+
+  --paper: #151113;
+  /* The bar at the top, the badges and whatever lies on the page. */
+  --raised: #221b1f;
+  --shadow: rgb(0 0 0 / 0.6);
+  --ink: #f7efe8;
+  --ink-soft: #bdb0b2;
+  --accent: #edb3b8;
+  --line: rgb(247 239 232 / 0.17);
+  --available: #6fd39c;
+  --desk: #0c090a;
+  --desk-ink: #f7efe8;
+  --button: #ab3d59;
+  --button-hover: #c04a68;
+  --button-ink: #fff8f0;
+  --curtain: #0f0c0d;
+  --heart: #e58d97;
+  --error: #ffb9ad;
+
+  /* When the curtain of the loader goes up. The entrance of the page follows from it. */
+  --curtain-up: 2.35s;
+
+  /* The space on both sides. On a very wide window it grows, so that the content stays together. */
+  --gutter: max(clamp(1.25rem, 6vw, 7rem), (100vw - 112rem) / 2);
+  /* The space above and below a section. */
+  --section: clamp(5.5rem, 11vw, 10rem);
+
+  /* Everything that moves by itself starts fast and comes to rest slowly. */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --cursor: auto;
+  --cursor-button: pointer;
+  --cursor-pressed: pointer;
+}
+
+/*
+ * The cursor is a kitty with headphones, and the tip of its ear points. Over everything that
+ * can be pressed it holds out its paw. Whoever has set high contrast keeps their own cursor.
+ */
+@media (pointer: fine) and (forced-colors: none) {
+  :root {
+    --cursor: image-set(url("/cursor/kitty.png") 1x, url("/cursor/kitty-2x.png") 2x) 2 2, auto;
+    --cursor-button: image-set(url("/cursor/paw.png") 1x, url("/cursor/paw-2x.png") 2x) 13 3, pointer;
+    --cursor-pressed: image-set(url("/cursor/press.png") 1x, url("/cursor/press-2x.png") 2x) 13 3, pointer;
+  }
+}
+
+/* The entrance is over: whoever comes back to a page does not wait for the curtain again. */
+:root[data-entered] {
+  --curtain-up: 0s;
+}
+
+:root[data-entered] [data-loader] {
+  display: none;
+}
+
+/* As lengths, so that the story can read them in pixels. See Hero.module.css. */
+@property --unit {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --desk-line {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  cursor: var(--cursor);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* A link to a section stops below the bar at the top. */
+  scroll-padding-top: 4.5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/*
+ * While the story plays, a scene fills the window, so nothing is hidden below the bar. And
+ * whoever follows a link to a section gets a cut and not a flight through all scenes.
+ */
+:root[data-story] {
+  scroll-behavior: auto;
+  scroll-padding-top: 0;
+}
+
+/* While the menu is open, the page behind it stays where it is. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+body {
+  min-height: 100svh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+img,
+svg,
+canvas {
+  display: block;
+}
+
+ul,
+ol,
+dl {
+  padding: 0;
+  list-style: none;
+}
+
+dd {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:is(a, button, summary, select) {
+  cursor: var(--cursor-button);
+}
+
+:is(a, button, summary, select):active {
+  cursor: var(--cursor-pressed);
+}
+
+code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.skip-link {
+  position: fixed;
+  inset: 0.75rem auto auto 0.75rem;
+  z-index: 20;
+  padding: 0.625rem 1rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* For screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * From one page to the next: the old one fades out quickly, the new one comes up a
+ * little. The bar at the top has a name of its own, so it stays where it is.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(.page) {
+    animation: page-out 160ms ease-in both;
+  }
+
+  ::view-transition-new(.page) {
+    animation: page-in 560ms var(--ease) 120ms both;
+  }
+
+  ::view-transition-group(.title) {
+    animation-duration: 560ms;
+    animation-timing-function: var(--ease);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 1.5rem;
+  }
+}

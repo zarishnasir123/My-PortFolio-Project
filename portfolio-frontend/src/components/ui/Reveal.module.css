@@ -1,0 +1,45 @@
+.rise[data-reveal="waiting"] {
+  opacity: 0;
+  translate: 0 1.75rem;
+}
+
+.rise[data-reveal="shown"] {
+  transition:
+    opacity 700ms ease-out,
+    translate 1000ms var(--ease);
+  transition-delay: var(--delay, 0ms);
+}
+
+/* The edge from behind which a line comes up. It leaves room for the tail of a "g". */
+.line {
+  display: block;
+  margin-bottom: -0.16em;
+  padding-bottom: 0.16em;
+  overflow: clip;
+}
+
+.line > span {
+  display: block;
+}
+
+.lines[data-reveal="waiting"] .line > span {
+  translate: 0 115%;
+}
+
+.lines[data-reveal="shown"] .line > span {
+  transition: translate 1100ms var(--ease);
+}
+
+.lines[data-reveal="shown"] .line:nth-of-type(2) > span {
+  transition-delay: 110ms;
+}
+
+/* Everything is there when there is no motion, and on paper. */
+@media (prefers-reduced-motion: reduce), print {
+  .rise[data-reveal],
+  .lines[data-reveal] .line > span {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+}

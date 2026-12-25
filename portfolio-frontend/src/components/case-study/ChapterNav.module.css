@@ -1,0 +1,59 @@
+/* On a narrow window the headings have to do. */
+.contents {
+  display: none;
+}
+
+@media (min-width: 60rem) {
+  .contents {
+    display: block;
+    align-self: start;
+    position: sticky;
+    top: 8rem;
+  }
+}
+
+.contents ol {
+  --row: 2.5rem;
+
+  position: relative;
+}
+
+.contents ol::before,
+.contents ol::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 2px;
+  height: 100%;
+  background: var(--line);
+}
+
+.contents ol::after {
+  height: calc(var(--done) * var(--row));
+  background: var(--accent);
+}
+
+.contents a {
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  padding-left: 1.25rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+  transition: color 160ms;
+}
+
+.contents a:hover,
+.contents a[aria-current] {
+  color: var(--accent);
+}
+
+.contents a[aria-current] {
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .contents ol::after {
+    transition: height 600ms var(--ease);
+  }
+}

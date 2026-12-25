@@ -1,0 +1,40 @@
+.text {
+  display: grid;
+  gap: 0.9em;
+  text-wrap: pretty;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* The progress of the whole text through the window. Every word takes its turn on it. */
+    .text {
+      view-timeline: --reading block;
+    }
+
+    .text span {
+      --start: calc(18% + 42% * var(--index) / var(--count));
+
+      animation: light-up linear both;
+      animation-timeline: --reading;
+      animation-range: cover var(--start) cover calc(var(--start) + 5%);
+    }
+  }
+}
+
+/* While the story plays the text does not move through the window. Its step knows how far it is. */
+:global(:root[data-story]) .text span {
+  animation: none;
+  opacity: clamp(0.22, (var(--read, 1) * 1.9 - 0.35) * var(--count) / 6 - var(--index) / 6, 1);
+}
+
+@keyframes light-up {
+  from {
+    opacity: 0.22;
+  }
+}
+
+@media print {
+  .text span {
+    animation: none;
+  }
+}

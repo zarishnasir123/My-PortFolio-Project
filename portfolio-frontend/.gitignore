@@ -1,0 +1,23 @@
+# Dependencies
+/node_modules
+
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Environment files hold real addresses and secrets. The example does not.
+.env*
+!.env.example
+
+# The 3D model and its still picture show the owner's likeness.
+# They stay out of Git until she approves publishing them.
+/public/avatar/
+
+# Vercel
+.vercel
+
+# Logs and system files
+npm-debug.log*
+.DS_Store

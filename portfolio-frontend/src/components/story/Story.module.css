@@ -1,0 +1,29 @@
+/*
+ * The layers of the landing page while the story plays, from back to front: the name of the
+ * hero (0), the desk with the page that is on the screen of the laptop (1), the texts (2),
+ * and above all of them the bar with the navigation.
+ */
+.stage {
+  display: none;
+}
+
+:global(:root[data-story]) .stage {
+  display: block;
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  /* The height without the address bar of a phone, so that nothing jumps when it goes away. */
+  height: 100lvh;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+
+.story[data-live] .canvas {
+  visibility: visible;
+}

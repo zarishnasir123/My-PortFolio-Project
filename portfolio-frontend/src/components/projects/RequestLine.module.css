@@ -1,0 +1,256 @@
+.request {
+  --row: clamp(2.75rem, 6svh, 3.75rem);
+  /* The column with the names. The longest one has 15 characters. */
+  --names: 9rem;
+  --step: 700ms;
+
+  display: grid;
+  gap: 1.5rem;
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.button svg {
+  padding: 0.5625rem;
+}
+
+.invitation {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.drawing {
+  position: relative;
+  border-top: 1px solid var(--line);
+}
+
+.lanes li {
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.8125rem;
+  transition: color 300ms;
+}
+
+.lanes li[data-active] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.board {
+  position: absolute;
+  inset: 0 0 0 var(--names);
+}
+
+.board svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.track,
+.progress {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.track {
+  stroke: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.progress {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: 1 1;
+}
+
+.progress[data-hidden] {
+  visibility: hidden;
+}
+
+.stop {
+  fill: var(--raised);
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--raised));
+  stroke-width: 2;
+}
+
+.stop[data-passed] {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.head {
+  fill: var(--accent);
+  stroke: var(--raised);
+  stroke-width: 3;
+}
+
+/* The slider lies over the drawing. Its own look would only repeat what the line shows. */
+.slider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.board:has(.slider:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* All sentences lie on top of each other, so that the page below never moves. */
+.steps {
+  display: grid;
+  min-height: 3.25rem;
+}
+
+.steps li {
+  grid-area: 1 / 1;
+  opacity: 0;
+  text-wrap: pretty;
+}
+
+.steps li[data-active] {
+  opacity: 1;
+}
+
+.lane {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.lane::after {
+  content: ".";
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .progress {
+    transition: stroke-dashoffset var(--step) cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  .head {
+    transition: offset-distance var(--step) cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  .stop {
+    transition:
+      fill 200ms calc(var(--step) * 0.8),
+      stroke 200ms calc(var(--step) * 0.8);
+  }
+
+  .steps li {
+    translate: 0 0.5rem;
+    transition: opacity 160ms;
+  }
+
+  .steps li[data-active] {
+    translate: none;
+    transition:
+      opacity 400ms 180ms,
+      translate 600ms var(--ease) 180ms;
+  }
+
+  /* An invitation to press it: the circle breathes until somebody does. */
+  .button[data-idle] svg {
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+
+  /* The way ahead is drawn when the sheet comes into view. */
+  :global([data-reveal="waiting"]) .track {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+
+  :global([data-reveal="shown"]) .track {
+    stroke-dasharray: 1 1;
+    transition: stroke-dashoffset 1800ms cubic-bezier(0.65, 0, 0.35, 1) 300ms;
+  }
+}
+
+@keyframes breathe {
+  50% {
+    background: color-mix(in srgb, currentColor 32%, transparent);
+    scale: 1.08;
+  }
+}
+
+/* While the story plays, the desk shows the way of the request and not a drawing. */
+:global(:root[data-story] [data-beat]) .request {
+  gap: clamp(0.5rem, 1.6svh, 1rem);
+}
+
+:global(:root[data-story] [data-beat]) .drawing {
+  display: none;
+}
+
+/* On the page of a project all steps can be read at once. */
+.withList .steps {
+  gap: 1rem;
+}
+
+.withList .steps li {
+  grid-area: auto;
+  padding-left: 1.25rem;
+  border-left: 2px solid var(--line);
+  opacity: 1;
+  translate: none;
+}
+
+.withList .steps li[data-active] {
+  border-color: var(--accent);
+}
+
+@media (min-width: 60rem) {
+  .withList {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 2rem clamp(2.5rem, 5vw, 5rem);
+    --row: 3.75rem;
+  }
+
+  .withList .start {
+    grid-column: 1 / -1;
+  }
+
+  .withList .drawing {
+    align-self: start;
+  }
+}
+
+@media (max-width: 40rem) {
+  .request {
+    --row: 2.75rem;
+    --names: 7.25rem;
+  }
+
+  .lanes li {
+    font-size: 0.75rem;
+  }
+
+  :global(:root[data-story] [data-beat]) .start {
+    flex-wrap: nowrap;
+  }
+
+  :global(:root[data-story] [data-beat]) .button {
+    flex: none;
+  }
+
+  :global(:root[data-story] [data-beat]) .invitation,
+  :global(:root[data-story] [data-beat]) .steps {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+}
