@@ -5,7 +5,8 @@ from django.db import InterfaceError, OperationalError, connection
 from django.http import FileResponse
 from django.utils.cache import get_conditional_response
 from django.utils.http import quote_etag
-from rest_framework import status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -20,7 +21,11 @@ class HealthCheckView(APIView):
     # No authentication either: a stale token must not turn a health check into a 401.
     authentication_classes = []
     permission_classes = [AllowAny]
+    health = inline_serializer(
+        "Health", {"status": serializers.CharField(), "database": serializers.CharField()}
+    )
 
+    @extend_schema(responses={200: health, 503: health})
     def get(self, request):
         try:
             with connection.cursor() as cursor:

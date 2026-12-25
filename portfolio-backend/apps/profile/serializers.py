@@ -30,7 +30,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             "photo_url",
         ]
 
-    def get_photo_url(self, profile):
+    def get_photo_url(self, profile) -> str | None:
         if not profile.profile_image:
             return None
         return reverse("profile-photo", request=self.context["request"])

@@ -395,6 +395,9 @@ class OtherSitesTests(APITestCase):
 # here on purpose. Anything else has to refuse a visitor, whatever its own code says.
 PUBLIC_URL_NAMES = {
     "health-check",
+    "schema",
+    "docs",
+    "redoc",
     "auth-login",
     "auth-refresh",
     "auth-logout",

@@ -2,6 +2,13 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import (
@@ -16,12 +23,14 @@ from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from common.files import stored_file
 from common.pagination import StandardPagination
+from common.schema import IMAGE_RESPONSES
 from common.views import ImageResponseMixin, ListFiltersMixin
 
 from .filters import PublicProjectFilter, StableOrderingFilter, WordSearchFilter
 from .models import Project, ProjectImage, ProjectStatus
 from .serializers import (
     ProjectImageSerializer,
+    ProjectImageTextsSerializer,
     ProjectSerializer,
     ProjectSummarySerializer,
     PublicProjectSerializer,
@@ -33,6 +42,28 @@ from .serializers import (
 SLUG_PATTERN = "[-a-zA-Z0-9_]+"
 
 
+@extend_schema_view(
+    list=extend_schema(
+        summary="List the published projects, with search, filter and order",
+        parameters=[
+            OpenApiParameter(
+                "search",
+                description=(
+                    "Words to look for in the case study and in the names of its technologies. "
+                    "Every word has to be found. At most 100 characters and 8 words."
+                ),
+            ),
+            OpenApiParameter(
+                "ordering",
+                description=(
+                    "`published_at`, `title` or `display_order`, with a minus sign for the "
+                    "other way round. Any other field is ignored."
+                ),
+            ),
+        ]
+    ),
+    retrieve=extend_schema(summary="Show a case study"),
+)
 class PublicProjectViewSet(ListFiltersMixin, ReadOnlyModelViewSet):
     """Published projects only, so a draft is a 404 even for its exact slug."""
 
@@ -70,8 +101,10 @@ class PublicProjectViewSet(ListFiltersMixin, ReadOnlyModelViewSet):
             return PublicProjectSerializer
         return PublicProjectSummarySerializer
 
-    @action(detail=False)
+    @extend_schema(responses=PublicProjectSummarySerializer(many=True))
+    @action(detail=False, pagination_class=None, filter_backends=[])
     def featured(self, request):
+        """List the featured projects, for the homepage. Without pages."""
         projects = self.get_queryset().filter(is_featured=True)
         return Response(self.get_serializer(projects, many=True).data)
 
@@ -107,9 +140,19 @@ class AdminProjectViewSet(ModelViewSet):
     def update(self, request, *args, **kwargs):
         return super().update(request, *args, **kwargs)
 
+    @extend_schema(
+        request=None,
+        responses={
+            200: ProjectSerializer,
+            400: OpenApiResponse(
+                OpenApiTypes.OBJECT, "The answer names every missing text and broken link."
+            ),
+        },
+    )
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def publish(self, request, slug=None):
+        """Show the project to visitors, if it is complete."""
         project = self.get_object()
         try:
             project.publish()
@@ -118,16 +161,19 @@ class AdminProjectViewSet(ModelViewSet):
             raise ValidationError(error.message_dict) from error
         return Response(self.get_serializer(project).data)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def unpublish(self, request, slug=None):
+        """Turn the project back into a draft. Its content stays."""
         project = self.get_object()
         project.unpublish()
         return Response(self.get_serializer(project).data)
 
 
+@extend_schema(responses=IMAGE_RESPONSES)
 class PublicProjectImageView(ImageResponseMixin, GenericAPIView):
-    """A screenshot of a published project. That of a draft is a 404."""
+    """Show a screenshot of a published project. That of a draft is a 404."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -142,6 +188,8 @@ class PublicProjectImageView(ImageResponseMixin, GenericAPIView):
 
 
 class AdminProjectImageUploadView(CreateAPIView):
+    """Upload a screenshot. The first one in display order is the project's cover."""
+
     parser_classes = [MultiPartParser]
     serializer_class = ProjectImageSerializer
 
@@ -152,6 +200,11 @@ class AdminProjectImageUploadView(CreateAPIView):
             serializer.save(project=project, image=name)
 
 
+@extend_schema_view(
+    get=extend_schema(summary="Show a screenshot, of a draft too", responses=IMAGE_RESPONSES),
+    patch=extend_schema(summary="Change its texts or its position"),
+    delete=extend_schema(summary="Delete a screenshot"),
+)
 class AdminProjectImageView(ImageResponseMixin, RetrieveUpdateDestroyAPIView):
     """
     One screenshot, of a draft as well.
@@ -161,7 +214,7 @@ class AdminProjectImageView(ImageResponseMixin, RetrieveUpdateDestroyAPIView):
     """
 
     http_method_names = ["get", "patch", "delete", "head", "options"]
-    serializer_class = ProjectImageSerializer
+    serializer_class = ProjectImageTextsSerializer
 
     def get_queryset(self):
         images = ProjectImage.objects.filter(project__slug=self.kwargs["slug"])

@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView, RetrieveUpdateAPIView
 from rest_framework.parsers import MultiPartParser
@@ -9,13 +10,17 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ModelViewSet
 
 from common.files import delete_after_commit, stored_file
+from common.schema import IMAGE_RESPONSES, DetailSerializer
 from common.views import ImageResponseMixin
 
 from .models import Education, Profile
 from .serializers import EducationSerializer, ProfilePhotoSerializer, ProfileSerializer
 
 
+@extend_schema(responses={200: ProfileSerializer, 404: DetailSerializer})
 class PublicProfileView(RetrieveAPIView):
+    """Show the profile."""
+
     # No authentication either: a stale token must not turn a public page into a 401.
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -25,7 +30,10 @@ class PublicProfileView(RetrieveAPIView):
         return get_object_or_404(Profile)
 
 
+@extend_schema(responses={**IMAGE_RESPONSES, 404: DetailSerializer})
 class PublicProfilePhotoView(ImageResponseMixin, APIView):
+    """Show the profile photo."""
+
     authentication_classes = []
     permission_classes = [AllowAny]
 
@@ -34,12 +42,18 @@ class PublicProfilePhotoView(ImageResponseMixin, APIView):
 
 
 class PublicEducationView(ListAPIView):
+    """List the education, in display order."""
+
     authentication_classes = []
     permission_classes = [AllowAny]
     serializer_class = EducationSerializer
     queryset = Education.objects.all()
 
 
+@extend_schema_view(
+    get=extend_schema(summary="Show the profile"),
+    patch=extend_schema(summary="Change the profile"),
+)
 class AdminProfileView(RetrieveUpdateAPIView):
     """Edit the one profile. It is created in Django admin and never deleted."""
 
@@ -65,6 +79,11 @@ class AdminProfilePhotoView(APIView):
 
     parser_classes = [MultiPartParser]
 
+    @extend_schema(
+        summary="Upload or replace the photo",
+        request=ProfilePhotoSerializer,
+        responses=ProfileSerializer,
+    )
     def put(self, request):
         serializer = ProfilePhotoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -73,6 +92,7 @@ class AdminProfilePhotoView(APIView):
             profile = self.change_photo(name)
         return Response(ProfileSerializer(profile, context={"request": request}).data)
 
+    @extend_schema(summary="Remove the photo", responses={204: None})
     @transaction.atomic
     def delete(self, request):
         self.change_photo("")

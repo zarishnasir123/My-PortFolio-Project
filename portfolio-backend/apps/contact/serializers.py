@@ -8,7 +8,11 @@ class ContactFormSerializer(serializers.ModelSerializer):
 
     # A trap for bots. The form hides this field, so a person leaves it empty.
     website = serializers.CharField(
-        required=False, allow_blank=True, allow_null=True, write_only=True
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        write_only=True,
+        help_text="Leave it empty. It is hidden in the form, and only bots fill it in.",
     )
 
     class Meta:

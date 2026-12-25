@@ -36,6 +36,8 @@ INSTALLED_APPS = [
     # Third-party
     "corsheaders",
     "django_filters",
+    "drf_spectacular",
+    "drf_spectacular_sidecar",
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
     # Local
@@ -129,6 +131,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["common.parsers.JSONParser"],
     "DEFAULT_CONTENT_NEGOTIATION_CLASS": "common.negotiation.JSONNegotiation",
     "EXCEPTION_HANDLER": "common.errors.exception_handler",
+    "DEFAULT_SCHEMA_CLASS": "common.schema.APISchema",
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
     # Requests per address. A view is limited only when it names one of these scopes.
     # "login" also counts the tries at Django admin's login form.
@@ -137,6 +140,64 @@ REST_FRAMEWORK = {
     # the connection counts and X-Forwarded-For is ignored. Left unset, DRF would
     # trust that header, and a client could invent a new address for every request.
     "NUM_PROXIES": env_count("NUM_PROXIES", 0),
+}
+
+
+# API documentation (drf-spectacular)
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Developer Portfolio API",
+    "DESCRIPTION": (
+        "The content of a developer portfolio. Visitors read the published projects, "
+        "the profile, the skills and the education, and send a message. One administrator "
+        "manages all of it under `/api/v1/admin/`.\n\n"
+        "To try an administrator's endpoint, log in with `POST /api/v1/auth/login/` and "
+        "put the `access` token into **Authorize**. It works for 15 minutes.\n\n"
+        "Every error is a JSON object. An address that does not exist, a draft and a "
+        "deleted record all give the same 404."
+    ),
+    "VERSION": "1.0.0",
+    "OAS_VERSION": "3.1.0",
+    "SCHEMA_PATH_PREFIX": r"/api/(v1/)?",
+    # Their order on the page: first what visitors use, then the administrator's part.
+    "TAGS": [
+        {"name": name}
+        for name in (
+            "profile",
+            "education",
+            "skills",
+            "projects",
+            "contact",
+            "auth",
+            "admin: profile",
+            "admin: education",
+            "admin: skill-categories",
+            "admin: skills",
+            "admin: projects",
+            "admin: messages",
+            "health",
+        )
+    ],
+    "ENUM_NAME_OVERRIDES": {
+        "ProjectStatus": "apps.projects.models.ProjectStatus",
+        "MessageStatus": "apps.contact.models.MessageStatus",
+    },
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "common.schema.add_errors",
+        "common.schema.add_server",
+    ],
+    # Anyone may read the documentation, also with an expired token.
+    "SERVE_AUTHENTICATION": [],
+    "SERVE_INCLUDE_SCHEMA": False,
+    # What a request takes and what an answer shows differ, for example for images.
+    "COMPONENT_SPLIT_REQUEST": True,
+    # The scripts of the two pages come from this server and not from a CDN. The
+    # pages share their address with Django admin, and a foreign script there could
+    # act in the administrator's name.
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "REDOC_DIST": "SIDECAR",
 }
 
 

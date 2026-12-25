@@ -1,9 +1,12 @@
 from django.db.models import ProtectedError
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.exceptions import APIException
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.viewsets import ModelViewSet
+
+from common.schema import DetailSerializer
 
 from .models import Skill, SkillCategory
 from .serializers import (
@@ -20,7 +23,15 @@ class StillInUse(APIException):
     default_code = "in_use"
 
 
+# For both viewsets below: what is still in use is not deleted.
+still_in_use = extend_schema_view(
+    destroy=extend_schema(responses={204: None, 409: DetailSerializer})
+)
+
+
 class PublicSkillsView(ListAPIView):
+    """List the skill categories, each with its skills."""
+
     # No authentication either: a stale token must not turn a public page into a 401.
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -29,6 +40,7 @@ class PublicSkillsView(ListAPIView):
     queryset = SkillCategory.objects.prefetch_related("skills")
 
 
+@still_in_use
 class AdminSkillCategoryViewSet(ModelViewSet):
     serializer_class = SkillCategorySerializer
     queryset = SkillCategory.objects.all()
@@ -42,6 +54,7 @@ class AdminSkillCategoryViewSet(ModelViewSet):
             ) from error
 
 
+@still_in_use
 class AdminSkillViewSet(ModelViewSet):
     serializer_class = SkillSerializer
     queryset = Skill.objects.all()

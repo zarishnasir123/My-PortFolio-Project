@@ -39,11 +39,21 @@ class ProjectImageSerializer(serializers.ModelSerializer):
         fields = ["id", "url", "image", "caption", "alt_text", "display_order"]
 
 
+class ProjectImageTextsSerializer(ProjectImageSerializer):
+    """What can still change after the upload."""
+
+    image = None
+
+    class Meta(ProjectImageSerializer.Meta):
+        fields = ["id", "url", "caption", "alt_text", "display_order"]
+
+
 class PublicProjectSummarySerializer(serializers.ModelSerializer):
     """What a project card shows."""
 
     technologies = TechnologySerializer(many=True, read_only=True)
-    cover_image = PublicProjectImageSerializer(read_only=True)
+    # None as long as the project has no screenshot.
+    cover_image = PublicProjectImageSerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = Project

@@ -2,6 +2,7 @@ import logging
 
 from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.generics import CreateAPIView
@@ -10,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from common.pagination import StandardPagination
+from common.schema import DetailSerializer
 from common.throttles import AddressRateThrottle, JSONPostThrottleMixin
 from common.views import ListFiltersMixin
 
@@ -24,8 +26,13 @@ from .throttles import InboxLimitThrottle
 logger = logging.getLogger(__name__)
 
 
+@extend_schema(responses={201: DetailSerializer, 429: DetailSerializer})
 class ContactView(JSONPostThrottleMixin, CreateAPIView):
-    """The contact form. Anyone may send a message, and nobody reads one here."""
+    """
+    Send a message to the owner of the portfolio.
+
+    One address may send 10 a day, and the inbox takes 100 a day from everyone.
+    """
 
     # No authentication either: a stale token must not turn the form into a 401.
     authentication_classes = []
@@ -76,16 +83,20 @@ class AdminMessageViewSet(ListFiltersMixin, ReadOnlyModelViewSet):
             return ContactMessageSummarySerializer
         return ContactMessageSerializer
 
+    @extend_schema(request=None)
     @action(detail=True, methods=["post"], url_path="mark-read")
     @transaction.atomic
     def mark_read(self, request, pk=None):
+        """Mark a new message as read. Any other one stays as it is."""
         message = self.get_object()
         message.mark_read()
         return Response(self.get_serializer(message).data)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def archive(self, request, pk=None):
+        """Put a message away. It is kept."""
         message = self.get_object()
         message.archive()
         return Response(self.get_serializer(message).data)
