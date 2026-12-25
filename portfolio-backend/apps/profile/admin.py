@@ -13,8 +13,8 @@ class EducationInline(admin.StackedInline):
 class ProfileAdmin(admin.ModelAdmin):
     list_display = ["full_name", "professional_title", "open_to_work", "updated_at"]
     inlines = [EducationInline]
-    # Left out until uploaded files are validated.
-    exclude = ["profile_image", "cv_file"]
+    # The photo goes through the API, which checks it and saves it as WebP.
+    exclude = ["profile_image"]
     # A link typed without a scheme becomes https, not http.
     formfield_overrides = {models.URLField: {"assume_scheme": "https"}}
 

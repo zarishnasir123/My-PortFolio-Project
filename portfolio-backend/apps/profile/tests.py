@@ -1,15 +1,22 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import ProtectedError
+from django.db.models.signals import post_save
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase, APITransactionTestCase
+
+from common.testing import make_upload, run_during_edit, stored_names, use_memory_storage
 
 from .models import Education, Profile
+from .serializers import ProfileSerializer
 
 EDUCATION = {
     "institution": "Test University",
@@ -130,6 +137,7 @@ class PublicApiTests(APITestCase):
                 "github_url": "",
                 "linkedin_url": "",
                 "open_to_work": False,
+                "photo_url": None,
             },
         )
 
@@ -175,7 +183,7 @@ class PublicApiTests(APITestCase):
                 self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_the_public_urls_are_read_only(self):
-        for name in ("profile", "education"):
+        for name in ("profile", "profile-photo", "education"):
             for method in ("post", "put", "patch", "delete"):
                 with self.subTest(name=name, method=method):
                     response = getattr(self.client, method)(reverse(name))
@@ -190,6 +198,7 @@ class AdminAccessTests(APITestCase):
         visitor = get_user_model().objects.create_user("visitor")
         urls = [
             reverse("admin-profile"),
+            reverse("admin-profile-photo"),
             reverse("admin-education-list"),
             reverse("admin-education-detail", args=[1]),
         ]
@@ -261,6 +270,156 @@ class AdminProfileApiTests(APITestCase):
                 self.assertEqual(
                     response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED
                 )
+
+
+@use_memory_storage
+class ProfilePhotoTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.profile = create_profile()
+        cls.admin_url = reverse("admin-profile-photo")
+        cls.public_url = reverse("profile-photo")
+
+    def setUp(self):
+        self.client.force_authenticate(self.profile.owner)
+        # The storage outlives a test, unlike the rows.
+        self.files_before = stored_names("profile")
+
+    def new_files(self):
+        return stored_names("profile") - self.files_before
+
+    def put(self, color="red"):
+        # A test never commits, so the work that waits for the commit is run here.
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.put(
+                self.admin_url, {"photo": make_upload(color)}, format="multipart"
+            )
+
+    def test_visitors_see_the_photo_after_the_upload(self):
+        before = self.client.get(self.public_url)
+
+        response = self.put()
+
+        self.assertEqual(before.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        photo_url = f"http://testserver{self.public_url}"
+        self.assertEqual(response.json()["photo_url"], photo_url)
+        self.assertEqual(self.client.get(reverse("profile")).json()["photo_url"], photo_url)
+        # What a browser asks for, with an old token on top.
+        photo = APIClient().get(
+            photo_url, HTTP_ACCEPT="image/webp", HTTP_AUTHORIZATION="Bearer expired"
+        )
+        self.assertEqual(photo.status_code, status.HTTP_200_OK)
+        self.assertEqual(photo.headers["Content-Type"], "image/webp")
+        self.assertEqual(photo.getvalue()[8:12], b"WEBP")
+
+    def test_a_new_photo_replaces_the_old_file(self):
+        self.put("red")
+        old = self.new_files()
+
+        self.put("blue")
+
+        name = Profile.objects.get().profile_image.name
+        self.assertEqual(self.new_files(), {name})
+        self.assertNotIn(name, old)
+
+    def test_a_failed_change_keeps_the_old_photo_and_leaves_no_new_file(self):
+        self.put("red")
+        before = self.new_files()
+
+        # By now the new file is stored and the row is written, but not committed.
+        with patch.object(post_save, "send", side_effect=DatabaseError):
+            with self.assertRaises(DatabaseError):
+                self.put("blue")
+
+        self.assertEqual(self.new_files(), before)
+        self.assertEqual({Profile.objects.get().profile_image.name}, before)
+
+    def test_the_photo_can_be_removed(self):
+        self.put()
+
+        # Removing it twice is fine too.
+        for _ in range(2):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.delete(self.admin_url)
+
+            self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+
+        self.assertEqual(self.new_files(), set())
+        self.assertIsNone(self.client.get(reverse("profile")).json()["photo_url"])
+        self.assertEqual(
+            self.client.get(self.public_url).status_code, status.HTTP_404_NOT_FOUND
+        )
+
+    def test_a_file_that_cannot_be_deleted_does_not_fail_the_request(self):
+        self.put("red")
+
+        with patch.object(default_storage, "delete", side_effect=PermissionError):
+            with self.assertLogs("django", level="ERROR"):
+                response = self.put("blue")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_a_wrong_upload_changes_nothing(self):
+        self.put()
+        before = self.new_files()
+        text = SimpleUploadedFile("photo.png", b"not an image", "image/png")
+
+        for label, data, options, expected in (
+            ("no image", {"photo": text}, {"format": "multipart"}, 400),
+            ("no file", {}, {"format": "multipart"}, 400),
+            ("JSON", {"photo": "photo.png"}, {"format": "json"}, 415),
+        ):
+            with self.subTest(label):
+                response = self.client.put(self.admin_url, data, **options)
+
+                self.assertEqual(response.status_code, expected)
+
+        self.assertEqual(self.new_files(), before)
+
+    def test_a_lost_file_is_a_404_and_goes_to_the_log(self):
+        self.put()
+        default_storage.delete(Profile.objects.get().profile_image.name)
+
+        with self.assertLogs("common.views", level="ERROR"):
+            response = self.client.get(self.public_url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_the_photo_goes_away_with_the_profile(self):
+        self.put()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            Profile.objects.all().delete()
+
+        self.assertEqual(self.new_files(), set())
+
+
+@use_memory_storage
+class OverlappingRequestsTests(APITransactionTestCase):
+    """Runs in real transactions. A TestCase would put both requests into one."""
+
+    def test_saving_an_edit_does_not_bring_back_a_replaced_photo(self):
+        client, second_client = APIClient(), APIClient()
+        profile = create_profile()
+        for each in (client, second_client):
+            each.force_authenticate(profile.owner)
+        url = reverse("admin-profile-photo")
+        client.put(url, {"photo": make_upload("red")}, format="multipart")
+
+        edited, replaced = run_during_edit(
+            ProfileSerializer,
+            edit=lambda: client.patch(reverse("admin-profile"), {"location": "Lahore"}),
+            other=lambda: second_client.put(
+                url, {"photo": make_upload("blue")}, format="multipart"
+            ),
+        )
+
+        self.assertEqual(edited.status_code, status.HTTP_200_OK)
+        self.assertEqual(replaced.status_code, status.HTTP_200_OK)
+        profile.refresh_from_db()
+        self.assertEqual(profile.location, "Lahore")
+        self.assertEqual(stored_names("profile"), {profile.profile_image.name})
 
 
 class AdminEducationApiTests(APITestCase):

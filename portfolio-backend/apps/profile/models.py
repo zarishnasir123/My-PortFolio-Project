@@ -3,7 +3,10 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q, Value
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
+from common.files import delete_after_commit
 from common.models import TimeStampedModel
 
 
@@ -25,7 +28,6 @@ class Profile(TimeStampedModel):
     github_url = models.URLField("GitHub URL", blank=True)
     linkedin_url = models.URLField("LinkedIn URL", blank=True)
     profile_image = models.ImageField(upload_to="profile/", blank=True)
-    cv_file = models.FileField("CV file", upload_to="cv/", blank=True)
     open_to_work = models.BooleanField(default=False)
 
     class Meta:
@@ -40,6 +42,11 @@ class Profile(TimeStampedModel):
 
     def __str__(self):
         return self.full_name
+
+
+@receiver(post_delete, sender=Profile)
+def delete_photo_file(instance, **kwargs):
+    delete_after_commit(instance.profile_image)
 
 
 class Education(models.Model):

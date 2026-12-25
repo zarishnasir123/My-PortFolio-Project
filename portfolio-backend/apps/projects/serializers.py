@@ -1,8 +1,9 @@
 from rest_framework import serializers
 
 from apps.skills.models import Skill
+from common.images import ImageUploadField
 
-from .models import REQUIRED_TO_PUBLISH, Project, ProjectStatus
+from .models import REQUIRED_TO_PUBLISH, Project, ProjectImage, ProjectStatus
 
 
 class TechnologySerializer(serializers.ModelSerializer):
@@ -11,10 +12,38 @@ class TechnologySerializer(serializers.ModelSerializer):
         fields = ["id", "name"]
 
 
+class ProjectImageURLField(serializers.HyperlinkedIdentityField):
+    """The address of a screenshot. It needs the project's slug and the image's id."""
+
+    def get_url(self, obj, view_name, request, format):
+        return self.reverse(view_name, args=[obj.project.slug, obj.pk], request=request)
+
+
+class PublicProjectImageSerializer(serializers.ModelSerializer):
+    url = ProjectImageURLField(view_name="project-image")
+
+    class Meta:
+        model = ProjectImage
+        fields = ["url", "caption", "alt_text"]
+
+
+class ProjectImageSerializer(serializers.ModelSerializer):
+    """A screenshot, the way the administrator uploads and edits it."""
+
+    # The administrator's own address, because the public one hides drafts.
+    url = ProjectImageURLField(view_name="admin-project-image")
+    image = ImageUploadField(max_width=1920, write_only=True)
+
+    class Meta:
+        model = ProjectImage
+        fields = ["id", "url", "image", "caption", "alt_text", "display_order"]
+
+
 class PublicProjectSummarySerializer(serializers.ModelSerializer):
     """What a project card shows."""
 
     technologies = TechnologySerializer(many=True, read_only=True)
+    cover_image = PublicProjectImageSerializer(read_only=True)
 
     class Meta:
         model = Project
@@ -22,6 +51,7 @@ class PublicProjectSummarySerializer(serializers.ModelSerializer):
             "title",
             "slug",
             "short_description",
+            "cover_image",
             "technologies",
             "github_url",
             "live_url",
@@ -30,7 +60,9 @@ class PublicProjectSummarySerializer(serializers.ModelSerializer):
 
 
 class PublicProjectSerializer(PublicProjectSummarySerializer):
-    """The whole case study: everything on the card, and the long texts."""
+    """The whole case study: the card, the long texts and all screenshots."""
+
+    images = PublicProjectImageSerializer(many=True, read_only=True)
 
     class Meta(PublicProjectSummarySerializer.Meta):
         fields = [
@@ -43,6 +75,7 @@ class PublicProjectSerializer(PublicProjectSummarySerializer):
             "technical_challenges",
             "personal_contributions",
             "api_docs_url",
+            "images",
         ]
 
 
@@ -71,6 +104,8 @@ class ProjectSerializer(serializers.ModelSerializer):
     technologies = serializers.PrimaryKeyRelatedField(
         many=True, queryset=Skill.objects.all(), required=False
     )
+    # Screenshots have their own endpoints. Here they are only listed.
+    images = ProjectImageSerializer(many=True, read_only=True)
 
     class Meta:
         model = Project
@@ -87,6 +122,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "technical_challenges",
             "personal_contributions",
             "technologies",
+            "images",
             "github_url",
             "live_url",
             "api_docs_url",

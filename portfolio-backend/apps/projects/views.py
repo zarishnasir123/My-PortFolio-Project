@@ -1,13 +1,24 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
+from rest_framework.generics import (
+    CreateAPIView,
+    GenericAPIView,
+    RetrieveUpdateDestroyAPIView,
+)
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
-from .models import Project, ProjectStatus
+from common.files import stored_file
+from common.views import ImageResponseMixin
+
+from .models import Project, ProjectImage, ProjectStatus
 from .serializers import (
+    ProjectImageSerializer,
     ProjectSerializer,
     ProjectSummarySerializer,
     PublicProjectSerializer,
@@ -25,9 +36,9 @@ class PublicProjectViewSet(ReadOnlyModelViewSet):
     # No authentication either: a stale token must not turn a public page into a 401.
     authentication_classes = []
     permission_classes = [AllowAny]
-    # Two queries in total: one for the projects, one for all their technologies.
+    # Three queries in total, however many projects there are.
     queryset = Project.objects.filter(status=ProjectStatus.PUBLISHED).prefetch_related(
-        "technologies"
+        "technologies", "images"
     )
     lookup_field = "slug"
     lookup_value_regex = SLUG_PATTERN
@@ -90,3 +101,56 @@ class AdminProjectViewSet(ModelViewSet):
         project = self.get_object()
         project.unpublish()
         return Response(self.get_serializer(project).data)
+
+
+class PublicProjectImageView(ImageResponseMixin, GenericAPIView):
+    """A screenshot of a published project. That of a draft is a 404."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        return ProjectImage.objects.filter(
+            project__slug=self.kwargs["slug"], project__status=ProjectStatus.PUBLISHED
+        )
+
+    def get(self, request, *args, **kwargs):
+        return self.image_response(self.get_object().image)
+
+
+class AdminProjectImageUploadView(CreateAPIView):
+    parser_classes = [MultiPartParser]
+    serializer_class = ProjectImageSerializer
+
+    def perform_create(self, serializer):
+        project = get_object_or_404(Project, slug=self.kwargs["slug"])
+        field = ProjectImage._meta.get_field("image")
+        with stored_file(field, serializer.validated_data["image"]) as name:
+            serializer.save(project=project, image=name)
+
+
+class AdminProjectImageView(ImageResponseMixin, RetrieveUpdateDestroyAPIView):
+    """
+    One screenshot, of a draft as well.
+
+    GET answers with the image itself. PATCH changes the texts and the position. To
+    replace the image, delete the screenshot and upload a new one.
+    """
+
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+    serializer_class = ProjectImageSerializer
+
+    def get_queryset(self):
+        images = ProjectImage.objects.filter(project__slug=self.kwargs["slug"])
+        if self.request.method == "PATCH":
+            # Without the lock, saving an edit could bring back a screenshot that was
+            # deleted after the edit had read it, and its file would be gone.
+            images = images.select_for_update()
+        return images
+
+    def retrieve(self, request, *args, **kwargs):
+        return self.image_response(self.get_object().image)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)

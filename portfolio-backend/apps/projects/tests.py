@@ -1,10 +1,11 @@
-from concurrent.futures import ThreadPoolExecutor, wait
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, IntegrityError, connections, transaction
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import ProtectedError, QuerySet
+from django.db.models.signals import post_save
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -12,9 +13,10 @@ from rest_framework import status
 from rest_framework.test import APIClient, APITestCase, APITransactionTestCase
 
 from apps.skills.models import Skill, SkillCategory
+from common.testing import make_upload, run_during_edit, stored_names, use_memory_storage
 
 from .models import Project, ProjectImage, ProjectSkill, ProjectStatus
-from .serializers import ProjectSerializer
+from .serializers import ProjectImageSerializer, ProjectSerializer
 
 # The five texts that publishing asks for.
 CASE_STUDY = {
@@ -241,20 +243,34 @@ class PublicProjectsApiTests(APITestCase):
         ]
 
     def test_visitors_get_a_card_for_every_published_project(self):
-        # The number of queries must not grow with the number of projects.
-        with self.assertNumQueries(2):
+        for project in Project.objects.all():
+            for alt_text in ("First", "Second"):
+                ProjectImage.objects.create(
+                    project=project, image="projects/a.webp", alt_text=alt_text
+                )
+
+        # The number of queries must not grow with the projects or their screenshots.
+        with self.assertNumQueries(3):
             response = self.client.get(reverse("project-list"))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         cards = response.json()
         self.assertEqual([card["slug"] for card in cards], ["bugnova", "trackpulse"])
         self.assertIsNotNone(cards[1].pop("published_at"))
+        cover_url = reverse(
+            "project-image", args=["trackpulse", self.trackpulse.images.first().pk]
+        )
         self.assertEqual(
             cards[1],
             {
                 "title": "TrackPulse",
                 "slug": "trackpulse",
                 "short_description": CASE_STUDY["short_description"],
+                "cover_image": {
+                    "url": f"http://testserver{cover_url}",
+                    "caption": "",
+                    "alt_text": "First",
+                },
                 "technologies": [{"id": self.kafka.pk, "name": "Kafka"}],
                 "github_url": "",
                 "live_url": "",
@@ -267,11 +283,16 @@ class PublicProjectsApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         case_study = response.json()
         self.assertEqual({name: case_study[name] for name in CASE_STUDY}, CASE_STUDY)
+        # A project without screenshots is complete too.
+        self.assertIsNone(case_study["cover_image"])
+        self.assertEqual(case_study["images"], [])
         self.assertEqual(
             set(case_study) - set(CASE_STUDY),
             {
                 "title",
                 "slug",
+                "cover_image",
+                "images",
                 "technologies",
                 "architecture",
                 "key_features",
@@ -348,6 +369,8 @@ class AdminProjectsApiTests(APITestCase):
             self.draft_url,
             reverse("admin-project-publish", args=["lawflow"]),
             reverse("admin-project-unpublish", args=["trackpulse"]),
+            reverse("admin-project-image-upload", args=["lawflow"]),
+            reverse("admin-project-image", args=["lawflow", 1]),
         ]
 
         for user, refusal in (
@@ -544,43 +567,236 @@ class PublishingApiTests(APITestCase):
                 self.assertEqual(second.json(), first.json())
 
 
+@use_memory_storage
+class ScreenshotTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = get_user_model().objects.create_superuser("owner")
+        cls.project = create_draft("TrackPulse")
+        cls.upload_url = reverse("admin-project-image-upload", args=["trackpulse"])
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin)
+        # The storage outlives a test, unlike the rows.
+        self.files_before = stored_names("projects")
+
+    def new_files(self):
+        return stored_names("projects") - self.files_before
+
+    def upload(self, alt_text="Live map", **fields):
+        return self.client.post(
+            self.upload_url,
+            {"image": make_upload(), "alt_text": alt_text, **fields},
+            format="multipart",
+        )
+
+    def public_url(self, image, slug="trackpulse"):
+        return reverse("project-image", args=[slug, image.pk])
+
+    def test_an_upload_is_stored_and_listed_with_the_project(self):
+        response = self.upload(caption="A rider on the way")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        image = ProjectImage.objects.get()
+        admin_url = reverse("admin-project-image", args=["trackpulse", image.pk])
+        expected = {
+            "id": image.pk,
+            "url": f"http://testserver{admin_url}",
+            "caption": "A rider on the way",
+            "alt_text": "Live map",
+            "display_order": 0,
+        }
+        self.assertEqual(response.json(), expected)
+        self.assertEqual(self.new_files(), {image.image.name})
+        project = self.client.get(reverse("admin-project-detail", args=["trackpulse"]))
+        self.assertEqual(project.json()["images"], [expected])
+
+    def test_visitors_see_a_screenshot_only_while_its_project_is_published(self):
+        self.upload()
+        url = self.public_url(ProjectImage.objects.get())
+        visitor = APIClient()
+
+        draft = visitor.get(url)
+        unknown = visitor.get(reverse("project-image", args=["trackpulse", 0]))
+        self.client.post(reverse("admin-project-publish", args=["trackpulse"]))
+        published = visitor.get(
+            url, HTTP_ACCEPT="image/webp", HTTP_AUTHORIZATION="Bearer expired"
+        )
+        self.client.post(reverse("admin-project-unpublish", args=["trackpulse"]))
+        hidden_again = visitor.get(url)
+
+        self.assertEqual(draft.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(draft.json(), unknown.json())
+        self.assertEqual(published.status_code, status.HTTP_200_OK)
+        self.assertEqual(published.headers["Content-Type"], "image/webp")
+        self.assertEqual(published.getvalue()[8:12], b"WEBP")
+        self.assertEqual(hidden_again.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_the_administrator_sees_the_screenshot_of_a_draft(self):
+        url = self.upload().json()["url"]
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.getvalue()[8:12], b"WEBP")
+
+    def test_a_screenshot_is_found_only_under_its_own_project(self):
+        create_published("BugNova")
+        self.upload()
+        self.client.post(reverse("admin-project-publish", args=["trackpulse"]))
+        image = ProjectImage.objects.get()
+        wrong_url = reverse("admin-project-image", args=["bugnova", image.pk])
+
+        for response in (
+            self.client.get(self.public_url(image, slug="bugnova")),
+            self.client.get(wrong_url),
+            self.client.patch(wrong_url, {"caption": "New"}),
+            self.client.delete(wrong_url),
+        ):
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+        self.assertTrue(ProjectImage.objects.filter(pk=image.pk, caption="").exists())
+
+    def test_the_first_screenshot_is_the_cover(self):
+        self.upload("Map")
+        self.upload("Dashboard")
+        self.client.post(reverse("admin-project-publish", args=["trackpulse"]))
+        url = reverse("project-detail", args=["trackpulse"])
+
+        before = self.client.get(url).json()
+        self.client.patch(
+            reverse("admin-project-image", args=["trackpulse", ProjectImage.objects.first().pk]),
+            {"display_order": 1},
+        )
+        after = self.client.get(url).json()
+
+        self.assertEqual([i["alt_text"] for i in before["images"]], ["Map", "Dashboard"])
+        self.assertEqual(before["cover_image"], before["images"][0])
+        self.assertEqual([i["alt_text"] for i in after["images"]], ["Dashboard", "Map"])
+        self.assertEqual(after["cover_image"], after["images"][0])
+
+    def test_an_edit_changes_the_texts_and_never_the_image(self):
+        url = self.upload().json()["url"]
+        files = self.new_files()
+
+        edited = self.client.patch(url, {"caption": "New"})
+        without_alt_text = self.client.patch(url, {"alt_text": ""})
+        new_image = self.client.patch(url, {"image": make_upload()}, format="multipart")
+        put = self.client.put(url, {"caption": "New", "alt_text": "New"})
+
+        self.assertEqual(edited.status_code, status.HTTP_200_OK)
+        self.assertEqual(edited.json()["caption"], "New")
+        self.assertEqual(without_alt_text.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(new_image.status_code, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+        self.assertEqual(put.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(self.new_files(), files)
+
+    def test_a_wrong_upload_stores_nothing(self):
+        text = SimpleUploadedFile("map.png", b"not an image", "image/png")
+
+        no_image = self.upload(image=text)
+        no_alt_text = self.upload(alt_text="")
+        as_json = self.client.post(self.upload_url, {"alt_text": "Live map"})
+        no_project = self.client.post(
+            reverse("admin-project-image-upload", args=["no-such-project"]),
+            {"image": make_upload(), "alt_text": "Live map"},
+            format="multipart",
+        )
+
+        self.assertEqual(no_image.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(set(no_image.json()), {"image"})
+        self.assertEqual(no_alt_text.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(set(no_alt_text.json()), {"alt_text"})
+        self.assertEqual(as_json.status_code, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+        self.assertEqual(no_project.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.new_files(), set())
+
+    def test_a_failed_save_leaves_neither_a_row_nor_a_file(self):
+        # By then the file is stored and the row is written, but not committed.
+        with patch.object(post_save, "send", side_effect=DatabaseError):
+            with self.assertRaises(DatabaseError):
+                self.upload()
+
+        self.assertFalse(ProjectImage.objects.exists())
+        self.assertEqual(self.new_files(), set())
+
+    def test_a_deleted_screenshot_takes_only_its_own_file_along(self):
+        self.upload("Map")
+        self.upload("Dashboard")
+        first, second = ProjectImage.objects.all()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(
+                reverse("admin-project-image", args=["trackpulse", first.pk])
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(list(ProjectImage.objects.all()), [second])
+        self.assertEqual(self.new_files(), {second.image.name})
+
+    def test_the_files_go_away_with_the_project(self):
+        project_url = reverse("admin-project-detail", args=["trackpulse"])
+        for label, delete in (
+            ("API", lambda: self.client.delete(project_url)),
+            # What the list page of Django admin does.
+            ("bulk", lambda: Project.objects.all().delete()),
+        ):
+            with self.subTest(label):
+                Project.objects.get_or_create(slug="trackpulse", defaults={"title": "New"})
+                self.upload()
+                self.assertEqual(len(self.new_files()), 1)
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    delete()
+
+                self.assertEqual(self.new_files(), set())
+
+
+@use_memory_storage
 class OverlappingRequestsTests(APITransactionTestCase):
     """Runs in real transactions. A TestCase would put both requests into one."""
 
-    def test_saving_an_edit_does_not_undo_an_unpublish(self):
+    def setUp(self):
         owner = get_user_model().objects.create_superuser("owner")
-        self.client.force_authenticate(owner)
+        self.second_client = APIClient()
+        for client in (self.client, self.second_client):
+            client.force_authenticate(owner)
         create_draft("TrackPulse")
+
+    def test_saving_an_edit_does_not_undo_an_unpublish(self):
         self.client.post(reverse("admin-project-publish", args=["trackpulse"]))
 
-        def unpublish():
-            try:
-                client = APIClient()
-                client.force_authenticate(owner)
-                return client.post(reverse("admin-project-unpublish", args=["trackpulse"]))
-            finally:
-                connections.close_all()
-
-        started = []
-        original_validate = ProjectSerializer.validate
-
-        def validate_slowly(serializer, attrs):
-            # The edit has read the project and has not saved it yet. Without the
-            # lock the unpublish finishes right here, and the edit then undoes it.
-            started.append(pool.submit(unpublish))
-            wait(started, timeout=0.5)
-            return original_validate(serializer, attrs)
-
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            with patch.object(ProjectSerializer, "validate", validate_slowly):
-                edited = self.client.patch(
-                    reverse("admin-project-detail", args=["trackpulse"]),
-                    {"solution": "A new text."},
-                )
-            unpublished = started[0].result(timeout=10)
+        edited, unpublished = run_during_edit(
+            ProjectSerializer,
+            edit=lambda: self.client.patch(
+                reverse("admin-project-detail", args=["trackpulse"]),
+                {"solution": "A new text."},
+            ),
+            other=lambda: self.second_client.post(
+                reverse("admin-project-unpublish", args=["trackpulse"])
+            ),
+        )
 
         self.assertEqual(edited.status_code, status.HTTP_200_OK)
         self.assertEqual(unpublished.status_code, status.HTTP_200_OK)
         project = Project.objects.get()
         self.assertEqual(project.solution, "A new text.")
         self.assertEqual(project.status, ProjectStatus.DRAFT)
+
+    def test_saving_an_edit_does_not_bring_back_a_deleted_screenshot(self):
+        url = self.client.post(
+            reverse("admin-project-image-upload", args=["trackpulse"]),
+            {"image": make_upload(), "alt_text": "Live map"},
+            format="multipart",
+        ).json()["url"]
+
+        edited, deleted = run_during_edit(
+            ProjectImageSerializer,
+            edit=lambda: self.client.patch(url, {"caption": "New"}),
+            other=lambda: self.second_client.delete(url),
+        )
+
+        self.assertEqual(edited.status_code, status.HTTP_200_OK)
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(ProjectImage.objects.exists())
+        self.assertEqual(stored_names("projects"), set())

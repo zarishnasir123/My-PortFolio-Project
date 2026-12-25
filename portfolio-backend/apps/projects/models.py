@@ -1,9 +1,12 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
 from django.utils.text import slugify
 
+from common.files import delete_after_commit
 from common.models import TimeStampedModel
 
 # /projects/featured/ is an endpoint of its own, so no project may use that slug.
@@ -60,7 +63,6 @@ class Project(TimeStampedModel):
     github_url = models.URLField("GitHub URL", blank=True)
     live_url = models.URLField("live URL", blank=True)
     api_docs_url = models.URLField("API docs URL", blank=True)
-    cover_image = models.ImageField(upload_to="projects/", blank=True)
     status = models.CharField(
         max_length=9, choices=ProjectStatus.choices, default=ProjectStatus.DRAFT
     )
@@ -90,6 +92,11 @@ class Project(TimeStampedModel):
 
     def __str__(self):
         return self.title
+
+    @property
+    def cover_image(self):
+        """The image on the project's card: its first screenshot, or None."""
+        return self.images.first()
 
     def save(self, **kwargs):
         # Only an empty slug is filled in. Renaming a project keeps its slug,
@@ -200,3 +207,10 @@ class ProjectImage(models.Model):
 
     def __str__(self):
         return self.alt_text
+
+
+# Deleting a project removes its screenshots without calling their delete(), and
+# so does a bulk delete in Django admin. The signal comes every time.
+@receiver(post_delete, sender=ProjectImage)
+def delete_screenshot_file(instance, **kwargs):
+    delete_after_commit(instance.image)

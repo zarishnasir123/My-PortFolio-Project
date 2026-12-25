@@ -116,7 +116,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication"
     ],
-    # JSON in, JSON out. Upload views will opt in to multipart themselves.
+    # JSON in, JSON out. Upload views opt in to multipart themselves.
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
@@ -155,3 +155,17 @@ USE_TZ = True
 STATIC_URL = "static/"
 
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+
+# Uploaded images
+
+# This folder has no public URL. The views hand out the files, because the
+# screenshots of a draft must stay hidden. On the host it belongs outside the code,
+# where a deployment does not touch it.
+MEDIA_ROOT = os.environ.get("MEDIA_ROOT") or BASE_DIR / "media"
+
+IMAGE_MAX_BYTES = 2 * 1024 * 1024
+
+# Decoding takes about four bytes per pixel, however small the file is. This lets
+# through a 4K screenshot and a photo from a 12 megapixel phone.
+IMAGE_MAX_PIXELS = 12_500_000

@@ -18,7 +18,6 @@ class ProjectAdmin(admin.ModelAdmin):
     search_fields = ["title", "short_description"]
     # Publishing and featuring follow their own rules, so this form only shows them.
     readonly_fields = ["status", "is_featured", "published_at"]
-    # cover_image is left out until uploaded files are validated.
     fieldsets = [
         (None, {"fields": ["title", "slug", "short_description", "display_order"]}),
         (

@@ -1,4 +1,7 @@
 from rest_framework import serializers
+from rest_framework.reverse import reverse
+
+from common.images import ImageUploadField
 
 from .models import Education, Profile
 
@@ -9,6 +12,8 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     The owner is left out on purpose, so nothing about the login account gets out.
     """
+
+    photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Profile
@@ -22,7 +27,17 @@ class ProfileSerializer(serializers.ModelSerializer):
             "github_url",
             "linkedin_url",
             "open_to_work",
+            "photo_url",
         ]
+
+    def get_photo_url(self, profile):
+        if not profile.profile_image:
+            return None
+        return reverse("profile-photo", request=self.context["request"])
+
+
+class ProfilePhotoSerializer(serializers.Serializer):
+    photo = ImageUploadField(max_width=1200)
 
 
 class EducationSerializer(serializers.ModelSerializer):
