@@ -1,9 +1,12 @@
+import logging
+import sys
 import time
 from datetime import timedelta
 from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -12,6 +15,7 @@ from rest_framework import status
 from rest_framework.test import APIClient, APITestCase, APITransactionTestCase
 from rest_framework.throttling import SimpleRateThrottle
 
+from common.logs import FirstLineFormatter
 from common.testing import run_during
 
 from .models import ContactMessage, MessageStatus
@@ -40,6 +44,52 @@ class ContactMessageTests(TestCase):
         self.assertEqual(message.status, MessageStatus.NEW)
         self.assertIsNone(message.read_at)
         self.assertIsNone(message.archived_at)
+
+    def test_the_log_of_a_refused_message_names_the_rule_and_not_the_message(self):
+        # Only a mistake in the code could do this. The log must not tell what was
+        # in the message, even when another error follows the first one.
+        try:
+            try:
+                with transaction.atomic():
+                    create_message(status="SPAM")
+            except IntegrityError as error:
+                self.assertIn(FORM["message"], str(error))
+                raise RuntimeError("The next step failed.") from error
+        except RuntimeError:
+            logged = FirstLineFormatter().formatException(sys.exc_info())
+
+        for value in FORM.values():
+            self.assertNotIn(value, logged)
+        self.assertIn("contact_message_dates_match_status", logged)
+        self.assertIn("in create_message", logged)
+        self.assertTrue(logged.endswith("RuntimeError: The next step failed."))
+
+    def test_the_log_survives_an_error_that_cannot_be_written(self):
+        # If the formatter failed here, Python would write every error in full.
+        broken = ValidationError("%(value)d", params={"value": "not a number"})
+        broken.__cause__ = IntegrityError("The rule.\nThe row.")
+        broken.__cause__.__cause__ = broken  # A circle, which must not be endless.
+
+        logged = FirstLineFormatter().formatException((None, broken, None))
+
+        self.assertIn("The rule.", logged)
+        self.assertNotIn("The row.", logged)
+
+    def test_a_message_and_a_traceback_in_the_log_have_a_limit(self):
+        def ping():
+            pong()
+
+        def pong():
+            ping()
+
+        try:
+            ping()
+        except RecursionError:
+            logged = FirstLineFormatter().formatException(sys.exc_info())
+        record = logging.makeLogRecord({"msg": "The visitor sent " + "x" * 9000})
+
+        self.assertEqual(logged.count("File "), 30)
+        self.assertEqual(len(FirstLineFormatter().format(record)), 500)
 
     def test_the_database_rejects_a_status_that_its_dates_do_not_match(self):
         now = timezone.now()
@@ -195,11 +245,14 @@ class ContactLimitTests(APITestCase):
         self.assertEqual(ContactMessage.objects.count(), 12)
 
     def test_a_forwarded_address_does_not_give_a_new_allowance(self):
-        # NUM_PROXIES is 0 here, so only the address of the connection counts.
-        answers = [
-            self.send(HTTP_X_FORWARDED_FOR=f"203.0.113.{number}").status_code
-            for number in range(11)
-        ]
+        # Left unset, DRF would trust the header.
+        self.assertIsNotNone(settings.REST_FRAMEWORK["NUM_PROXIES"])
+        without_a_proxy = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 0}
+        with override_settings(REST_FRAMEWORK=without_a_proxy):
+            answers = [
+                self.send(HTTP_X_FORWARDED_FOR=f"203.0.113.{number}").status_code
+                for number in range(11)
+            ]
 
         self.assertEqual(answers[-1], status.HTTP_429_TOO_MANY_REQUESTS)
 
@@ -223,9 +276,54 @@ class ContactLimitTests(APITestCase):
                 self.send(HTTP_X_FORWARDED_FOR=text).status_code
                 for text in ["a\x00b", "9" * 3000] * 6
             ]
+            # An IPv6 address may name a network card behind a percent sign.
+            with_a_card = self.send(HTTP_X_FORWARDED_FOR="fe80::1%\x00")
 
         # They count for the address of the connection, like any other request.
         self.assertEqual(answers, [status.HTTP_201_CREATED] * 10 + [429, 429])
+        self.assertEqual(with_a_card.status_code, status.HTTP_201_CREATED)
+
+    def test_one_ipv6_network_counts_as_one_address(self):
+        # A provider gives every customer a whole /64, so one computer can send
+        # each message from another address.
+        answers = [
+            self.send(REMOTE_ADDR=f"2001:db8:1:1::{number:x}").status_code
+            for number in range(1, 12)
+        ]
+        other_network = self.send(REMOTE_ADDR="2001:db8:1:2::1")
+        # An IPv4 address that a server writes in the IPv6 way stays one address.
+        mapped = [self.send(REMOTE_ADDR=f"::ffff:198.51.100.{n}").status_code for n in range(11)]
+
+        self.assertEqual(answers, [status.HTTP_201_CREATED] * 10 + [429])
+        self.assertEqual(other_network.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(mapped, [status.HTTP_201_CREATED] * 11)
+
+    def test_only_a_request_that_the_form_reads_counts(self):
+        # A page on another site can make a visitor's browser send these.
+        for _ in range(11):
+            looked = self.client.get(self.url)
+            plain = self.client.post(self.url, "text", content_type="text/plain")
+
+        sent = self.send()
+
+        self.assertEqual(looked.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(plain.status_code, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+        self.assertEqual(sent.status_code, status.HTTP_201_CREATED)
+
+    @override_settings(CORS_ALLOWED_ORIGINS=["https://portfolio.example"])
+    def test_the_question_a_browser_asks_before_posting_does_not_count(self):
+        site = {"HTTP_ORIGIN": "https://portfolio.example"}
+        for _ in range(12):
+            asked = self.client.options(
+                self.url, HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST", **site
+            )
+
+        sent = self.send(**site)
+
+        self.assertEqual(asked.status_code, status.HTTP_200_OK)
+        self.assertEqual(asked["Access-Control-Allow-Origin"], site["HTTP_ORIGIN"])
+        self.assertEqual(sent.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(sent["Access-Control-Allow-Origin"], site["HTTP_ORIGIN"])
 
     def test_a_refused_request_is_not_even_read(self):
         for _ in range(10):
@@ -295,15 +393,52 @@ class AdminInboxTests(APITestCase):
             created_at=timezone.now() - timedelta(days=2)
         )
 
-        with self.assertNumQueries(1):
+        # One query for the count and one for the page.
+        with self.assertNumQueries(2):
             response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        rows = response.json()
+        self.assertEqual(response.json()["count"], 2)
+        rows = response.json()["results"]
         self.assertEqual([row["subject"] for row in rows], ["Backend role", "Older"])
         self.assertEqual(
             set(rows[0]), {"id", "name", "email", "subject", "status", "created_at"}
         )
+
+    def test_the_inbox_can_show_one_status_and_comes_in_pages(self):
+        create_message(subject="Read one").mark_read()
+        create_message(subject="Archived one").archive()
+
+        by_status = {
+            name: [
+                row["subject"]
+                for row in self.client.get(self.list_url, {"status": name}).json()["results"]
+            ]
+            for name in ("NEW", "READ", "ARCHIVED")
+        }
+        unknown = self.client.get(self.list_url, {"status": "new"})
+        first_page = self.client.get(self.list_url, {"page_size": 2}).json()
+
+        self.assertEqual(
+            by_status,
+            {"NEW": ["Backend role"], "READ": ["Read one"], "ARCHIVED": ["Archived one"]},
+        )
+        # A status that does not exist is an error, not an empty list.
+        self.assertEqual(unknown.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(list(unknown.json()), ["status"])
+        self.assertEqual(first_page["count"], 3)
+        self.assertEqual(len(first_page["results"]), 2)
+        self.assertIn("page=2", first_page["next"])
+
+    def test_the_status_parameter_is_for_the_list_only(self):
+        other_status = {"status": "ARCHIVED"}
+
+        opened = self.client.get(self.detail_url, other_status)
+        marked = self.client.post(f"{self.read_url}?status=ARCHIVED")
+
+        self.assertEqual(opened.status_code, status.HTTP_200_OK)
+        self.assertEqual(marked.status_code, status.HTTP_200_OK)
+        self.assertEqual(marked.json()["status"], "READ")
 
     def test_the_administrator_reads_a_whole_message(self):
         response = self.client.get(self.detail_url)

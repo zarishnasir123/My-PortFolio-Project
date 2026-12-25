@@ -1,7 +1,7 @@
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 
-from common.views import HealthCheckView
+from common.views import HealthCheckView, NotFoundView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -11,4 +11,10 @@ urlpatterns = [
     path("api/v1/", include("apps.skills.urls")),
     path("api/v1/", include("apps.projects.urls")),
     path("api/v1/", include("apps.contact.urls")),
+    # Anything else under /api/ is a 404 in JSON, like every other answer of the API.
+    re_path(r"^api/", NotFoundView.as_view()),
 ]
+
+# For errors that no view answers. Under /api/ they are JSON as well.
+handler400 = "common.errors.bad_request"
+handler500 = "common.errors.server_error"

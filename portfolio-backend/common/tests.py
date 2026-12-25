@@ -1,18 +1,29 @@
+import json
 from io import BytesIO
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.contrib.auth import get_user_model
 from django.db import OperationalError
-from django.urls import reverse
+from django.test import RequestFactory, override_settings
+from django.urls import get_resolver, reverse
 from PIL import ExifTags, Image, ImageCms, ImageFile
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from rest_framework.test import APIRequestFactory, APISimpleTestCase, APITestCase
+from rest_framework.test import (
+    APIClient,
+    APIRequestFactory,
+    APISimpleTestCase,
+    APITestCase,
+)
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import TokenRefreshView
 
+from .errors import server_error
 from .images import ImageUploadField
-from .testing import make_upload
+from .testing import expect_crash, make_upload
+from .views import HealthCheckView
 
 
 class HealthCheckTests(APITestCase):
@@ -26,8 +37,10 @@ class HealthCheckTests(APITestCase):
         error = OperationalError('password authentication failed for user "portfolio_user"')
 
         with patch("common.views.connection.cursor", side_effect=error):
+            # Our own line with the reason, and Django's line for the 503.
             with self.assertLogs("common.views", level="ERROR"):
-                response = self.client.get(reverse("health-check"))
+                with self.assertLogs("django.request", level="ERROR"):
+                    response = self.client.get(reverse("health-check"))
 
         self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
         self.assertEqual(
@@ -164,3 +177,303 @@ class ImageUploadFieldTests(APISimpleTestCase):
         # The colours were converted from CMYK, so the old profile no longer fits.
         with Image.open(printed) as picture:
             self.assertNotIn("icc_profile", picture.info)
+
+
+@override_settings(ALLOWED_HOSTS=["testserver"])
+class ErrorResponseTests(APITestCase):
+    """Under /api/ every error is a JSON object, also where no API view answers."""
+
+    def test_an_unknown_address_under_the_api_is_a_404_like_every_other(self):
+        # A server checks the CSRF token of a POST, which the usual test client
+        # skips. The 404 must not turn into Django's page for a missing token.
+        client = APIClient(enforce_csrf_checks=True)
+        answers = set()
+
+        # Without its last slash an address is unknown too. No redirect, which would
+        # turn a POST into a GET.
+        for path in ("/api/v1/nothing/", "/api/", "/api/v1/projects"):
+            for method in ("get", "post", "delete"):
+                with self.subTest(path=path, method=method):
+                    response = getattr(client, method)(path)
+
+                    self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+                    answers.add(response.content)
+        # A real address with nothing behind it.
+        for path in (
+            "/api/v1/projects/no-such-project/",
+            "/api/v1/projects/no-such-project/images/1/",
+            "/api/v1/profile/",
+        ):
+            with self.subTest(path=path):
+                response = client.get(path)
+
+                self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+                answers.add(response.content)
+
+        # Not a word more for a missing project than for a mistyped address.
+        self.assertEqual(answers, {b'{"detail":"Not found."}'})
+
+    def test_outside_the_api_django_answers_with_its_own_pages(self):
+        with self.assertLogs("django.security.DisallowedHost"):
+            refused = self.client.get(reverse("admin:login"), HTTP_HOST="evil.example")
+        answers = {
+            404: self.client.get("/nothing/"),
+            400: refused,
+            500: server_error(RequestFactory().get("/admin/")),
+        }
+
+        for expected, response in answers.items():
+            with self.subTest(expected):
+                self.assertEqual(response.status_code, expected)
+                self.assertEqual(response["Content-Type"], "text/html; charset=utf-8")
+
+    def test_the_api_is_recognised_under_the_url_prefix_of_the_host(self):
+        request = RequestFactory().get("/api/health/", SCRIPT_NAME="/portfolio")
+
+        self.assertEqual(server_error(request)["Content-Type"], "application/json")
+
+    def test_a_body_that_is_too_large_is_refused_before_it_is_read(self):
+        # The limit is 256 KB. The longest real body, a whole case study, is far below.
+        too_large = json.dumps({"message": "m" * 300_000})
+        large = json.dumps({"message": "m" * 200_000})
+
+        for name in ("contact", "auth-login", "auth-refresh"):
+            with self.subTest(name):
+                response = self.client.post(
+                    reverse(name), too_large, content_type="application/json"
+                )
+
+                self.assertEqual(
+                    response.status_code, status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+                )
+                self.assertEqual(
+                    response.json(), {"detail": "The request body is too large."}
+                )
+        # Below the limit the body is read, and the serializer refuses the long text.
+        read = self.client.post(reverse("contact"), large, content_type="application/json")
+        self.assertEqual(read.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("message", read.json())
+
+    def test_json_that_is_nested_too_deeply_is_a_400(self):
+        for name, body in (("contact", "[" * 100_000), ("auth-login", '{"a":' * 40_000)):
+            with self.subTest(name):
+                response = self.client.post(
+                    reverse(name), body, content_type="application/json"
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("nested too deeply", response.json()["detail"])
+
+    def test_an_endless_recursion_of_our_own_is_a_crash_and_not_the_clients_fault(self):
+        with patch.object(TokenRefreshView, "post", side_effect=RecursionError):
+            with expect_crash(self, RecursionError):
+                self.client.post(reverse("auth-refresh"), {"refresh": "x"})
+
+    def test_a_visitor_who_hangs_up_while_sending_is_no_crash(self):
+        class LostConnection(BytesIO):
+            def read(self, *args):
+                raise OSError("The connection is gone.")
+
+        with self.assertNoLogs("django.request", level="ERROR"):
+            response = self.client.post(
+                reverse("auth-refresh"), {"refresh": "x"}, **{"wsgi.input": LostConnection()}
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json(), {"detail": "The request body could not be read."})
+
+    def test_the_answer_is_json_whatever_the_client_asks_for(self):
+        for accept in (
+            "text/html",
+            "application/xml",
+            # Python cannot read these two parameters, and DRF would crash.
+            "*/*; a*=1; a*0=2",
+            "*/*; x=\"; a*=y''z\"",
+        ):
+            with self.subTest(accept):
+                response = self.client.get(reverse("health-check"), HTTP_ACCEPT=accept)
+
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(response["Content-Type"], "application/json")
+
+    def test_too_many_parameters_are_a_400(self):
+        url = reverse("project-list")
+
+        with self.assertLogs("django.security.TooManyFieldsSent"):
+            refused = self.client.get(url + "?" + "&".join("a" * 1001))
+        allowed = self.client.get(url + "?" + "&".join("a" * 1000))
+
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(refused.json(), {"detail": "Bad request."})
+        self.assertEqual(allowed.status_code, status.HTTP_200_OK)
+
+    def test_a_crash_answers_in_json_without_its_reason_and_goes_to_the_log(self):
+        client = APIClient(raise_request_exception=False)
+
+        with patch.object(HealthCheckView, "get", side_effect=RuntimeError("the reason")):
+            with self.assertLogs("django.request", level="ERROR") as logs:
+                response = client.get(reverse("health-check"))
+
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertEqual(response.json(), {"detail": "A server error occurred."})
+        # The traceback is in the log, where only the owner reads it.
+        self.assertIn("RuntimeError: the reason", logs.output[0])
+
+    def test_a_host_header_that_is_not_ours_is_a_400(self):
+        with self.assertLogs("django.security.DisallowedHost"):
+            response = self.client.get(reverse("health-check"), HTTP_HOST="evil.example")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json(), {"detail": "Bad request."})
+
+
+class SecurityHeaderTests(APISimpleTestCase):
+    def test_every_answer_tells_a_browser_to_be_careful_with_it(self):
+        response = self.client.get("/api/no-such-address/")
+
+        # Django adds these by default. An uploaded image must not be read as
+        # anything but an image, and no page may show an answer in a frame.
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(response["X-Frame-Options"], "DENY")
+        self.assertEqual(response["Referrer-Policy"], "same-origin")
+        self.assertEqual(response["Cross-Origin-Opener-Policy"], "same-origin")
+
+
+@override_settings(CORS_ALLOWED_ORIGINS=["https://portfolio.example"])
+class OtherSitesTests(APITestCase):
+    """What a browser on another site is told (CORS)."""
+
+    def test_a_page_of_the_allowed_site_may_read_the_answer(self):
+        response = self.client.get(
+            reverse("health-check"), HTTP_ORIGIN="https://portfolio.example"
+        )
+
+        self.assertEqual(
+            response["Access-Control-Allow-Origin"], "https://portfolio.example"
+        )
+        # So that the contact form can tell a visitor how long to wait after a 429.
+        self.assertEqual(response["Access-Control-Expose-Headers"], "Retry-After")
+        # The API uses Bearer tokens, so no cookie has to cross sites.
+        self.assertNotIn("Access-Control-Allow-Credentials", response)
+
+    def test_any_other_site_gets_the_answer_without_the_permission_to_read_it(self):
+        for origin in (
+            "https://evil.example",
+            "http://portfolio.example",
+            "https://portfolio.example.evil.example",
+            "null",
+        ):
+            with self.subTest(origin):
+                response = self.client.get(reverse("health-check"), HTTP_ORIGIN=origin)
+
+                # The view still ran: this is a rule for browsers, not a lock.
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertNotIn("Access-Control-Allow-Origin", response)
+                # A cache has to keep this answer apart from the one for our site.
+                self.assertIn("origin", response["Vary"])
+
+    def test_the_question_before_a_request_is_answered_for_the_api_only(self):
+        ask = {
+            "HTTP_ORIGIN": "https://portfolio.example",
+            "HTTP_ACCESS_CONTROL_REQUEST_METHOD": "PATCH",
+        }
+
+        api = self.client.options(reverse("admin-profile"), **ask)
+        django_admin = self.client.options(reverse("admin:login"), **ask)
+
+        # No token was needed: a browser asks without one.
+        self.assertEqual(api.status_code, status.HTTP_200_OK)
+        # Everything the dashboard sends: its methods, its token and JSON.
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
+            self.assertIn(method, api["Access-Control-Allow-Methods"])
+        for header in ("authorization", "content-type"):
+            self.assertIn(header, api["Access-Control-Allow-Headers"])
+        self.assertNotIn("Access-Control-Allow-Origin", django_admin)
+
+
+# Every address of the API that answers without a login. A new one has to be added
+# here on purpose. Anything else has to refuse a visitor, whatever its own code says.
+PUBLIC_URL_NAMES = {
+    "health-check",
+    "auth-login",
+    "auth-refresh",
+    "auth-logout",
+    "profile",
+    "profile-photo",
+    "education",
+    "skills",
+    "project-list",
+    "project-featured",
+    "project-detail",
+    "project-image",
+    "contact",
+}
+
+
+def api_addresses():
+    """Every named address under /api/, with 1 in the place of each id or slug."""
+    resolver = get_resolver()
+    for name in resolver.reverse_dict:
+        if not isinstance(name, str):
+            continue
+        for possibilities, _pattern, _defaults, _converters in resolver.reverse_dict.getlist(name):
+            for template, parameters in possibilities:
+                path = "/" + template % {parameter: "1" for parameter in parameters}
+                if path.startswith("/api/"):
+                    yield name, path
+
+
+class AccessReviewTests(APITestCase):
+    def test_every_address_that_is_not_listed_as_public_refuses_a_visitor(self):
+        visitor = get_user_model().objects.create_user("visitor")
+        checked = set()
+
+        for name, path in api_addresses():
+            if name in PUBLIC_URL_NAMES:
+                continue
+            checked.add(name)
+            for method in ("get", "post", "put", "patch", "delete", "head", "options"):
+                with self.subTest(path=path, method=method):
+                    self.client.force_authenticate(None)
+                    anonymous = getattr(self.client, method)(path)
+                    self.client.force_authenticate(visitor)
+                    not_staff = getattr(self.client, method)(path)
+
+                    self.assertEqual(anonymous.status_code, status.HTTP_401_UNAUTHORIZED)
+                    self.assertEqual(not_staff.status_code, status.HTTP_403_FORBIDDEN)
+
+        # The loop above did find the administrator's addresses.
+        self.assertLessEqual(
+            {"auth-me", "admin-profile", "admin-project-image", "admin-message-archive"},
+            checked,
+        )
+
+    def test_a_public_address_that_only_shows_something_takes_no_changes(self):
+        takes_a_post = {"auth-login", "auth-refresh", "auth-logout", "contact"}
+
+        for name, path in api_addresses():
+            if name in PUBLIC_URL_NAMES - takes_a_post:
+                for method in ("post", "put", "patch", "delete"):
+                    with self.subTest(path=path, method=method):
+                        response = getattr(self.client, method)(path)
+
+                        self.assertEqual(
+                            response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED
+                        )
+
+    def test_no_address_hides_from_this_review(self):
+        resolver = get_resolver()
+        named, every = set(), set()
+        for key in resolver.reverse_dict:
+            for _possibilities, pattern, *_ in resolver.reverse_dict.getlist(key):
+                every.add(pattern)
+                if isinstance(key, str):
+                    named.add(pattern)
+
+        # api_addresses() goes by name. Only the last pattern, the 404, has none.
+        self.assertEqual(every - named, {"api/"})
+        # It does not see what stands behind a namespace either.
+        self.assertEqual(set(resolver.namespace_dict), {"admin"})
+
+    def test_the_public_list_names_only_addresses_that_exist(self):
+        self.assertLessEqual(PUBLIC_URL_NAMES, {name for name, _ in api_addresses()})

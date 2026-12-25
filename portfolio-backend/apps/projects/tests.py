@@ -1,5 +1,8 @@
+from datetime import timedelta
+from io import BytesIO
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -9,11 +12,18 @@ from django.db.models.signals import post_save
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase, APITransactionTestCase
 
 from apps.skills.models import Skill, SkillCategory
-from common.testing import make_upload, run_during_edit, stored_names, use_memory_storage
+from common.testing import (
+    expect_crash,
+    make_upload,
+    run_during_edit,
+    stored_names,
+    use_memory_storage,
+)
 
 from .models import Project, ProjectImage, ProjectSkill, ProjectStatus
 from .serializers import ProjectImageSerializer, ProjectSerializer
@@ -249,12 +259,15 @@ class PublicProjectsApiTests(APITestCase):
                     project=project, image="projects/a.webp", alt_text=alt_text
                 )
 
-        # The number of queries must not grow with the projects or their screenshots.
-        with self.assertNumQueries(3):
+        # Four queries however many projects and screenshots there are: the count,
+        # the page, the technologies and the screenshots.
+        with self.assertNumQueries(4):
             response = self.client.get(reverse("project-list"))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        cards = response.json()
+        page = response.json()
+        self.assertEqual((page["count"], page["next"], page["previous"]), (2, None, None))
+        cards = page["results"]
         self.assertEqual([card["slug"] for card in cards], ["bugnova", "trackpulse"])
         self.assertIsNotNone(cards[1].pop("published_at"))
         cover_url = reverse(
@@ -347,6 +360,227 @@ class PublicProjectsApiTests(APITestCase):
                     )
 
 
+class ProjectListOptionsTests(APITestCase):
+    """Pages, search, order and the featured filter of the public list."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.url = reverse("project-list")
+        kafka, connect, django = (
+            create_skill(name) for name in ("Kafka", "Kafka Connect", "Django")
+        )
+        # The display order differs from the order of the ids and of the titles.
+        cls.trackpulse = create_published("TrackPulse", display_order=1, is_featured=True)
+        cls.trackpulse.technologies.add(kafka, connect, django)
+        cls.bugnova = create_published(
+            "BugNova", display_order=3, short_description="Bug triage with release gates."
+        )
+        cls.bugnova.technologies.add(django)
+        cls.bookmark = create_published("BookMark", display_order=2)
+        # A draft that would match every search and every filter below.
+        cls.draft = create_draft("LawFlow", short_description="Bug triage, Kafka, Django.")
+        cls.draft.technologies.add(kafka, django)
+
+    def slugs(self, **parameters):
+        response = self.client.get(self.url, parameters)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        return [card["slug"] for card in response.json()["results"]]
+
+    def test_the_list_comes_in_pages(self):
+        first = self.client.get(self.url, {"page_size": 2}).json()
+        second = self.client.get(self.url, {"page_size": 2, "page": 2}).json()
+
+        self.assertEqual(first["count"], 3)
+        self.assertEqual(
+            [card["slug"] for card in first["results"]], ["trackpulse", "bookmark"]
+        )
+        self.assertEqual(first["next"], f"http://testserver{self.url}?page=2&page_size=2")
+        self.assertIsNone(first["previous"])
+        self.assertEqual([card["slug"] for card in second["results"]], ["bugnova"])
+        self.assertIsNone(second["next"])
+        self.assertEqual(second["previous"], f"http://testserver{self.url}?page_size=2")
+
+    def test_a_page_that_does_not_exist_is_a_404(self):
+        for page in ("3", "0", "-1", "abc", "\x00"):
+            with self.subTest(page=page):
+                response = self.client.get(self.url, {"page": page, "page_size": 2})
+
+                self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+                self.assertEqual(response.json(), {"detail": "Invalid page."})
+
+    def test_a_page_holds_ten_projects_and_fifty_at_most(self):
+        Project.objects.bulk_create(
+            Project(
+                title=f"Project {number}",
+                slug=f"project-{number}",
+                status=ProjectStatus.PUBLISHED,
+                published_at=timezone.now(),
+            )
+            for number in range(60)
+        )
+
+        sizes = {
+            asked: len(self.client.get(self.url, {"page_size": asked}).json()["results"])
+            for asked in ("", "25", "1000", "0", "-5", "abc")
+        }
+
+        # A size that makes no sense is ignored, and one that is too large is cut.
+        self.assertEqual(
+            sizes, {"": 10, "25": 25, "1000": 50, "0": 10, "-5": 10, "abc": 10}
+        )
+
+    def test_a_search_looks_in_the_texts_and_the_technologies(self):
+        # Once, although two of its technologies match.
+        self.assertEqual(self.slugs(search="kafka"), ["trackpulse"])
+        self.assertEqual(self.slugs(search="DJANGO"), ["trackpulse", "bugnova"])
+        # Every word has to be found, each of them anywhere.
+        self.assertEqual(self.slugs(search="triage django"), ["bugnova"])
+        self.assertEqual(self.slugs(search="triage kafka"), [])
+        # Two technologies may hold the two words. DRF's own filter would look
+        # for one technology with both words in its name.
+        with self.assertNumQueries(4):
+            self.assertEqual(self.slugs(search="connect django"), ["trackpulse"])
+        self.assertEqual(self.slugs(search=""), ["trackpulse", "bookmark", "bugnova"])
+
+    def test_a_search_reads_the_whole_case_study(self):
+        texts = [
+            "title",
+            "short_description",
+            "full_description",
+            "problem_statement",
+            "solution",
+            "architecture",
+            "key_features",
+            "technical_challenges",
+            "personal_contributions",
+        ]
+        words = {text: f"It has word{number} in it." for number, text in enumerate(texts)}
+        Project.objects.filter(pk=self.bookmark.pk).update(**words)
+
+        for number, text in enumerate(texts):
+            with self.subTest(text):
+                self.assertEqual(self.slugs(search=f"WORD{number}"), ["bookmark"])
+
+    def test_only_blanks_commas_and_quotation_marks_separate_the_words(self):
+        Project.objects.filter(pk=self.bookmark.pk).update(
+            solution="The user's links and Django's admin, on Node.js."
+        )
+
+        for text in (
+            "user's django's",
+            "links,node.js",
+            '"node.js links"',
+            " ,links, ,",
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.slugs(search=text), ["bookmark"])
+
+    def test_a_search_uses_its_first_eight_words(self):
+        seven, eight = (" ".join(["kafka"] * count) for count in (7, 8))
+
+        self.assertEqual(self.slugs(search=f"{seven} zzz"), [])
+        # Anyone may search, and each word costs a condition per text.
+        self.assertEqual(self.slugs(search=f"{eight} zzz"), ["trackpulse"])
+
+    def test_a_search_text_that_makes_no_sense_is_refused_without_a_query(self):
+        for text, error in (
+            ("kaf\x00ka", "Null characters are not allowed."),
+            ("k" * 101, "Ensure this field has no more than 100 characters."),
+        ):
+            with self.subTest(error), self.assertNumQueries(0):
+                response = self.client.get(self.url, {"search": text})
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.json(), {"search": [error]})
+        self.assertEqual(self.slugs(search="k" * 100), [])
+
+    def test_the_order_can_be_one_of_three_fields(self):
+        usual = ["trackpulse", "bookmark", "bugnova"]
+        for project, days in ((self.bookmark, 3), (self.trackpulse, 2), (self.bugnova, 1)):
+            Project.objects.filter(pk=project.pk).update(
+                published_at=timezone.now() - timedelta(days=days)
+            )
+
+        self.assertEqual(
+            self.slugs(ordering="-published_at"), ["bugnova", "trackpulse", "bookmark"]
+        )
+        self.assertEqual(self.slugs(ordering="title"), ["bookmark", "bugnova", "trackpulse"])
+        self.assertEqual(self.slugs(ordering="-display_order"), usual[::-1])
+        # Any other field is ignored, and so is nonsense. The first four would
+        # change the order.
+        for field in ("id", "-slug", "created_at", "status", "-", "\x00", "title__evil"):
+            with self.subTest(field=field):
+                self.assertEqual(self.slugs(ordering=field), usual)
+
+    def test_equal_values_keep_one_order_from_page_to_page(self):
+        Project.objects.update(display_order=5)
+
+        pages = [
+            self.slugs(ordering="display_order", page_size=1, page=page)
+            for page in (1, 2, 3)
+        ]
+
+        # The newest first among equals, because the id decides.
+        self.assertEqual(pages, [["bookmark"], ["bugnova"], ["trackpulse"]])
+        # Unless the visitor names a second field.
+        self.assertEqual(
+            self.slugs(ordering="display_order,-title"), ["trackpulse", "bugnova", "bookmark"]
+        )
+
+    def test_featured_projects_can_be_picked_or_left_out(self):
+        everything = ["trackpulse", "bookmark", "bugnova"]
+
+        for value in ("true", "True", "1"):
+            with self.subTest(value):
+                self.assertEqual(self.slugs(featured=value), ["trackpulse"])
+        for value in ("false", "False", "0"):
+            with self.subTest(value):
+                self.assertEqual(self.slugs(featured=value), ["bookmark", "bugnova"])
+        # django-filter ignores a value it cannot read. It refuses none.
+        for value in ("yes", "2", ""):
+            with self.subTest(value):
+                self.assertEqual(self.slugs(featured=value), everything)
+
+    def test_the_options_work_together(self):
+        page = self.client.get(
+            self.url,
+            {"search": "django", "featured": "false", "ordering": "-title", "page_size": 1},
+        ).json()
+
+        self.assertEqual(page["count"], 1)
+        self.assertEqual([card["slug"] for card in page["results"]], ["bugnova"])
+        # A search keeps the order that was asked for. TrackPulse would be first.
+        self.assertEqual(
+            self.slugs(search="django", ordering="title"), ["bugnova", "trackpulse"]
+        )
+
+    def test_no_parameter_shows_a_draft(self):
+        for parameters in (
+            {"search": "lawflow"},
+            {"search": "triage kafka"},
+            {"featured": "false"},
+            {"status": "DRAFT"},
+            {"is_featured": "false"},
+            {"status__in": "DRAFT,PUBLISHED"},
+            {"ordering": "status"},
+            {"page_size": "50"},
+        ):
+            with self.subTest(parameters):
+                self.assertNotIn("lawflow", self.slugs(**parameters))
+
+    def test_the_parameters_are_for_the_list_only(self):
+        parameters = {"search": "zzz", "featured": "false", "page": 9, "ordering": "x"}
+
+        case_study = self.client.get(
+            reverse("project-detail", args=["trackpulse"]), parameters
+        )
+        featured = self.client.get(reverse("project-featured"), parameters)
+
+        self.assertEqual(case_study.status_code, status.HTTP_200_OK)
+        # The cards for the homepage stay a plain list.
+        self.assertEqual([card["slug"] for card in featured.json()], ["trackpulse"])
+
+
 class AdminProjectsApiTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
@@ -403,10 +637,12 @@ class AdminProjectsApiTests(APITestCase):
         self.assertCountEqual(project.technologies.all(), [self.kafka, self.redis])
 
     def test_the_list_shows_drafts_too_and_leaves_out_the_long_texts(self):
-        with self.assertNumQueries(1):
+        # One query for the count and one for the page.
+        with self.assertNumQueries(2):
             response = self.client.get(self.list_url)
 
-        rows = response.json()
+        self.assertEqual(response.json()["count"], 2)
+        rows = response.json()["results"]
         self.assertEqual(
             [(row["slug"], row["status"]) for row in rows],
             [("trackpulse", "PUBLISHED"), ("lawflow", "DRAFT")],
@@ -476,7 +712,7 @@ class AdminProjectsApiTests(APITestCase):
             with self.subTest(method):
                 # Adding the links uses bulk_create, saving the project does not.
                 with patch.object(QuerySet, "bulk_create", side_effect=DatabaseError):
-                    with self.assertRaises(DatabaseError):
+                    with expect_crash(self, DatabaseError):
                         getattr(self.client, method)(url, data)
 
                 self.assertFalse(Project.objects.filter(title="BookMark").exists())
@@ -552,9 +788,8 @@ class PublishingApiTests(APITestCase):
         self.assertEqual(
             self.client.get(self.public_url).status_code, status.HTTP_404_NOT_FOUND
         )
-        for name in ("project-list", "project-featured"):
-            with self.subTest(name):
-                self.assertEqual(self.client.get(reverse(name)).json(), [])
+        self.assertEqual(self.client.get(reverse("project-list")).json()["results"], [])
+        self.assertEqual(self.client.get(reverse("project-featured")).json(), [])
 
     def test_repeating_an_action_changes_nothing(self):
         for url in (self.publish_url, self.unpublish_url):
@@ -611,6 +846,15 @@ class ScreenshotTests(APITestCase):
         project = self.client.get(reverse("admin-project-detail", args=["trackpulse"]))
         self.assertEqual(project.json()["images"], [expected])
 
+    def test_an_image_may_be_larger_than_the_limit_for_json(self):
+        content = BytesIO()
+        Image.effect_noise((700, 700), 100).save(content, "PNG")
+        self.assertGreater(content.tell(), settings.DATA_UPLOAD_MAX_MEMORY_SIZE)
+
+        response = self.upload(image=SimpleUploadedFile("map.png", content.getvalue()))
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
     def test_visitors_see_a_screenshot_only_while_its_project_is_published(self):
         self.upload()
         url = self.public_url(ProjectImage.objects.get())
@@ -631,6 +875,27 @@ class ScreenshotTests(APITestCase):
         self.assertEqual(published.headers["Content-Type"], "image/webp")
         self.assertEqual(published.getvalue()[8:12], b"WEBP")
         self.assertEqual(hidden_again.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_a_browser_downloads_a_screenshot_once_and_loses_it_with_the_project(self):
+        admin_url = self.upload().json()["url"]
+        self.client.post(reverse("admin-project-publish", args=["trackpulse"]))
+        url = self.public_url(ProjectImage.objects.get())
+        visitor = APIClient()
+
+        first = visitor.get(url)
+        with self.assertNumQueries(1):
+            again = visitor.get(url, HTTP_IF_NONE_MATCH=first["ETag"])
+        own_copy = self.client.get(admin_url)
+        self.client.post(reverse("admin-project-unpublish", args=["trackpulse"]))
+        hidden = visitor.get(url, HTTP_IF_NONE_MATCH=first["ETag"])
+
+        self.assertEqual(first["Cache-Control"], "no-cache")
+        self.assertEqual(again.status_code, status.HTTP_304_NOT_MODIFIED)
+        self.assertEqual(again.content, b"")
+        # Only the administrator's own browser may keep the picture of a draft.
+        self.assertEqual(own_copy["Cache-Control"], "private, no-cache")
+        # The copy in a visitor's browser is no way back in.
+        self.assertEqual(hidden.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_the_administrator_sees_the_screenshot_of_a_draft(self):
         url = self.upload().json()["url"]
@@ -714,7 +979,7 @@ class ScreenshotTests(APITestCase):
     def test_a_failed_save_leaves_neither_a_row_nor_a_file(self):
         # By then the file is stored and the row is written, but not committed.
         with patch.object(post_save, "send", side_effect=DatabaseError):
-            with self.assertRaises(DatabaseError):
+            with expect_crash(self, DatabaseError):
                 self.upload()
 
         self.assertFalse(ProjectImage.objects.exists())

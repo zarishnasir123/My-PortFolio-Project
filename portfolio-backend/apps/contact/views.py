@@ -1,6 +1,7 @@
 import logging
 
 from django.db import transaction
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.generics import CreateAPIView
@@ -8,7 +9,9 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from common.throttles import AddressRateThrottle
+from common.pagination import StandardPagination
+from common.throttles import AddressRateThrottle, JSONPostThrottleMixin
+from common.views import ListFiltersMixin
 
 from .models import ContactMessage
 from .serializers import (
@@ -21,7 +24,7 @@ from .throttles import InboxLimitThrottle
 logger = logging.getLogger(__name__)
 
 
-class ContactView(CreateAPIView):
+class ContactView(JSONPostThrottleMixin, CreateAPIView):
     """The contact form. Anyone may send a message, and nobody reads one here."""
 
     # No authentication either: a stale token must not turn the form into a 401.
@@ -53,8 +56,12 @@ class ContactView(CreateAPIView):
         serializer.save()
 
 
-class AdminMessageViewSet(ReadOnlyModelViewSet):
+class AdminMessageViewSet(ListFiltersMixin, ReadOnlyModelViewSet):
     """The inbox. A message is read and archived here, never written or edited."""
+
+    pagination_class = StandardPagination
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["status"]
 
     def get_queryset(self):
         messages = ContactMessage.objects.all()

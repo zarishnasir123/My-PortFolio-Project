@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import (
@@ -14,8 +15,10 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from common.files import stored_file
-from common.views import ImageResponseMixin
+from common.pagination import StandardPagination
+from common.views import ImageResponseMixin, ListFiltersMixin
 
+from .filters import PublicProjectFilter, StableOrderingFilter, WordSearchFilter
 from .models import Project, ProjectImage, ProjectStatus
 from .serializers import (
     ProjectImageSerializer,
@@ -30,16 +33,35 @@ from .serializers import (
 SLUG_PATTERN = "[-a-zA-Z0-9_]+"
 
 
-class PublicProjectViewSet(ReadOnlyModelViewSet):
+class PublicProjectViewSet(ListFiltersMixin, ReadOnlyModelViewSet):
     """Published projects only, so a draft is a 404 even for its exact slug."""
 
     # No authentication either: a stale token must not turn a public page into a 401.
     authentication_classes = []
     permission_classes = [AllowAny]
-    # Three queries in total, however many projects there are.
+    # A page costs four queries, however many projects it holds: the count, the
+    # projects, their technologies and their screenshots.
     queryset = Project.objects.filter(status=ProjectStatus.PUBLISHED).prefetch_related(
         "technologies", "images"
     )
+    pagination_class = StandardPagination
+    # Every filter works on the queryset above, so none of them can reach a draft.
+    filter_backends = [DjangoFilterBackend, WordSearchFilter, StableOrderingFilter]
+    filterset_class = PublicProjectFilter
+    # ?search= reads the whole case study and the names of the technologies.
+    search_fields = [
+        "title",
+        "short_description",
+        "full_description",
+        "problem_statement",
+        "solution",
+        "architecture",
+        "key_features",
+        "technical_challenges",
+        "personal_contributions",
+        "technologies__name",
+    ]
+    ordering_fields = ["published_at", "title", "display_order"]
     lookup_field = "slug"
     lookup_value_regex = SLUG_PATTERN
 
@@ -57,6 +79,7 @@ class PublicProjectViewSet(ReadOnlyModelViewSet):
 class AdminProjectViewSet(ModelViewSet):
     """All projects, drafts included."""
 
+    pagination_class = StandardPagination
     lookup_field = "slug"
     lookup_value_regex = SLUG_PATTERN
 
@@ -149,7 +172,8 @@ class AdminProjectImageView(ImageResponseMixin, RetrieveUpdateDestroyAPIView):
         return images
 
     def retrieve(self, request, *args, **kwargs):
-        return self.image_response(self.get_object().image)
+        # private: only this administrator's browser may keep the picture of a draft.
+        return self.image_response(self.get_object().image, "private, no-cache")
 
     @transaction.atomic
     def update(self, request, *args, **kwargs):

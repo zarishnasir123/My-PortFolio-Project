@@ -1,8 +1,11 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
-from django.test import override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
 User = get_user_model()
@@ -69,8 +72,96 @@ class LoginTests(APITestCase):
         self.assertEqual(tries, [status.HTTP_401_UNAUTHORIZED] * 20)
         # By now even the right password has to wait, but only from that address.
         self.assertEqual(refused.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
-        self.assertLessEqual(int(refused["Retry-After"]), 3600)
+        self.assertIn(int(refused["Retry-After"]), range(3000, 3601))
         self.assertEqual(elsewhere.status_code, status.HTTP_200_OK)
+
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class AdminSiteLoginTests(TestCase):
+    """Django admin's own login form, which is not a DRF view."""
+
+    @classmethod
+    def setUpTestData(cls):
+        User.objects.create_superuser("owner", password=PASSWORD)
+        cls.url = reverse("admin:login")
+
+    def log_in(self, password, **extra):
+        return self.client.post(
+            self.url, {"username": "owner", "password": password}, **extra
+        )
+
+    def test_the_form_and_the_api_login_share_one_limit(self):
+        on_the_form = [self.log_in("wrong").status_code for _ in range(19)]
+        through_the_api = APIClient().post(
+            reverse("auth-login"), {"username": "owner", "password": "wrong"}
+        )
+
+        refused = self.log_in(PASSWORD)
+        page = self.client.get(self.url)
+        elsewhere = self.log_in(PASSWORD, REMOTE_ADDR="198.51.100.7")
+
+        # A wrong password shows the form again, which is a 200.
+        self.assertEqual(on_the_form, [status.HTTP_200_OK] * 19)
+        self.assertEqual(through_the_api.status_code, status.HTTP_401_UNAUTHORIZED)
+        # That was the twentieth try. Now even the right password has to wait.
+        self.assertEqual(refused.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertIn(int(refused["Retry-After"]), range(3000, 3601))
+        self.assertEqual(refused["X-Frame-Options"], "DENY")
+        # Opening the form is not a try, and another address is not held up.
+        self.assertEqual(page.status_code, status.HTTP_200_OK)
+        self.assertEqual(elsewhere.status_code, status.HTTP_302_FOUND)
+
+    def test_only_a_request_that_tries_a_password_counts(self):
+        # A page on another site can make the owner's browser send all of these.
+        # They must not lock the owner out.
+        api_login = reverse("auth-login")
+        browser = Client(enforce_csrf_checks=True)
+        with self.assertLogs("django.security.csrf"):
+            for _ in range(21):
+                looked = browser.get(api_login)
+                plain_form = browser.post(api_login, {"a": 1})
+                foreign_form = browser.post(self.url, {"a": 1})
+
+        on_the_form = self.log_in(PASSWORD)
+        # DRF reads this content type as JSON as well, so here the password is tried.
+        through_the_api = [
+            self.client.post(api_login, "{}", content_type="application/*").status_code
+            for _ in range(20)
+        ]
+
+        self.assertEqual(looked.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(plain_form.status_code, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+        self.assertEqual(foreign_form.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(on_the_form.status_code, status.HTTP_302_FOUND)
+        self.assertEqual(
+            through_the_api,
+            [status.HTTP_400_BAD_REQUEST] * 19 + [status.HTTP_429_TOO_MANY_REQUESTS],
+        )
+
+    def test_the_limit_holds_under_the_url_prefix_of_the_host(self):
+        answers = [self.log_in("wrong", SCRIPT_NAME="/portfolio") for _ in range(21)]
+
+        self.assertEqual(answers[-1].status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_after_the_limit_was_lowered_the_form_still_answers(self):
+        for _ in range(4):
+            self.log_in("wrong")
+
+        with patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"login": "2/hour"}):
+            refused = self.log_in(PASSWORD)
+
+        self.assertEqual(refused.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(refused["Retry-After"], "3600")
+
+    def test_the_login_is_kept_in_cookies_with_names_of_their_own(self):
+        response = self.log_in(PASSWORD)
+
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+        # The host serves other Django sites under the same hostname, and a
+        # browser would mix up cookies that share a name.
+        self.assertEqual(
+            set(response.cookies), {"portfolio_sessionid", "portfolio_csrftoken"}
+        )
 
 
 class TokenTests(APITestCase):

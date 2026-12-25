@@ -13,7 +13,13 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase, APITransactionTestCase
 
-from common.testing import make_upload, run_during_edit, stored_names, use_memory_storage
+from common.testing import (
+    expect_crash,
+    make_upload,
+    run_during_edit,
+    stored_names,
+    use_memory_storage,
+)
 
 from .models import Education, Profile
 from .serializers import ProfileSerializer
@@ -313,6 +319,28 @@ class ProfilePhotoTests(APITestCase):
         self.assertEqual(photo.headers["Content-Type"], "image/webp")
         self.assertEqual(photo.getvalue()[8:12], b"WEBP")
 
+    def test_a_browser_downloads_the_photo_once_until_it_changes(self):
+        self.put("red")
+        first = self.client.get(self.public_url)
+        with self.assertNumQueries(1), patch.object(default_storage, "open") as opened:
+            unchanged = self.client.get(
+                self.public_url, HTTP_IF_NONE_MATCH=first["ETag"]
+            )
+        opened.assert_not_called()
+        self.put("blue")
+        changed = self.client.get(self.public_url, HTTP_IF_NONE_MATCH=first["ETag"])
+
+        # no-cache: the browser may keep its copy, and asks before every use.
+        self.assertEqual(first["Cache-Control"], "no-cache")
+        self.assertEqual(unchanged.status_code, status.HTTP_304_NOT_MODIFIED)
+        self.assertEqual(unchanged.content, b"")
+        self.assertEqual(unchanged["ETag"], first["ETag"])
+        self.assertEqual(unchanged["Cache-Control"], "no-cache")
+        # The address is the same, but the new photo is another file.
+        self.assertEqual(changed.status_code, status.HTTP_200_OK)
+        self.assertNotEqual(changed["ETag"], first["ETag"])
+        self.assertEqual(changed.getvalue()[8:12], b"WEBP")
+
     def test_a_new_photo_replaces_the_old_file(self):
         self.put("red")
         old = self.new_files()
@@ -329,7 +357,7 @@ class ProfilePhotoTests(APITestCase):
 
         # By now the new file is stored and the row is written, but not committed.
         with patch.object(post_save, "send", side_effect=DatabaseError):
-            with self.assertRaises(DatabaseError):
+            with expect_crash(self, DatabaseError):
                 self.put("blue")
 
         self.assertEqual(self.new_files(), before)

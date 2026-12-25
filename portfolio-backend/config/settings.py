@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .env import env_bool, env_count, env_list, env_required
+from .env import env_bool, env_count, env_list, env_origins, env_required
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -34,6 +34,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     # Third-party
+    "corsheaders",
+    "django_filters",
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
     # Local
@@ -46,10 +48,16 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Directly below SecurityMiddleware, and above every other middleware that
+    # can answer by itself, so that its answer gets the CORS headers too.
+    "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Below the CSRF check, so that a form from another site does not count, and
+    # below AuthenticationMiddleware, because the limit looks at request.user.
+    "apps.accounts.middleware.AdminLoginThrottleMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -118,9 +126,12 @@ REST_FRAMEWORK = {
     ],
     # JSON in, JSON out. Upload views opt in to multipart themselves.
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_PARSER_CLASSES": ["common.parsers.JSONParser"],
+    "DEFAULT_CONTENT_NEGOTIATION_CLASS": "common.negotiation.JSONNegotiation",
+    "EXCEPTION_HANDLER": "common.errors.exception_handler",
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
-    # Requests per address. Only a view that names one of these scopes is limited.
+    # Requests per address. A view is limited only when it names one of these scopes.
+    # "login" also counts the tries at Django admin's login form.
     "DEFAULT_THROTTLE_RATES": {"contact": "10/day", "login": "20/hour"},
     # How many proxies stand between a visitor and Django. With 0 the address of
     # the connection counts and X-Forwarded-For is ignored. Left unset, DRF would
@@ -191,3 +202,94 @@ CACHES = {
 
 # The inbox takes this many messages in 24 hours, whoever sends them.
 CONTACT_MAX_PER_DAY = 100
+
+
+# Other sites (CORS)
+
+# The sites whose pages may call this API from a browser, for example
+# https://example.vercel.app. This is no access control: curl and servers ignore
+# it, and the permissions of the views decide who gets what.
+CORS_ALLOWED_ORIGINS = env_origins("CORS_ALLOWED_ORIGINS")
+
+CORS_URLS_REGEX = r"^/api/"
+
+# A page on another site may read only a few headers by default. This one tells
+# the contact form how long to wait after a 429.
+CORS_EXPOSE_HEADERS = ["Retry-After"]
+
+
+# Request size
+
+# The largest JSON body that is read, in bytes. A longer one gets a 413 before it
+# is parsed. The files of an image upload do not count; IMAGE_MAX_BYTES is for them.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
+
+
+# HTTPS
+
+# One switch for a host that is reached over HTTPS only. It stays off on your own
+# computer, where the development server speaks plain HTTP.
+if env_bool("DJANGO_HTTPS"):
+    # The host's proxy ends the encrypted connection and passes plain HTTP on.
+    # This header tells Django what the visitor used. Without it the redirect
+    # below would never end. It is safe only behind a proxy that sets the header
+    # itself, because otherwise a client could send it and pass for HTTPS.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
+# HSTS: a browser that has seen this header refuses plain HTTP for the whole
+# hostname for this many seconds, the other sites on it included. So it has a
+# variable of its own, is off until that is set, and starts small on the host.
+SECURE_HSTS_SECONDS = env_count("DJANGO_HSTS_SECONDS", 0)
+
+# The deployment check also asks for includeSubDomains and preload. Both are left
+# out on purpose: there are no names below this hostname, and the browsers' preload
+# list is for whole domains and takes months to get off again.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+
+
+# Cookies of Django admin (the API sets none)
+
+# A browser keeps cookies per hostname, and the host serves three Django sites
+# under one. With Django's own names, opening the admin of one site would end the
+# login of another.
+SESSION_COOKIE_NAME = "portfolio_sessionid"
+CSRF_COOKIE_NAME = "portfolio_csrftoken"
+
+
+# Logging
+
+# With DEBUG off, Django writes the traceback of a crash nowhere: its console
+# handler works in debug mode only, and nobody is set up to get its emails. Here
+# everything from WARNING up goes to stderr, which the host keeps in its log.
+# In debug mode nothing changes.
+if not DEBUG:
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {
+            "line": {
+                "class": "common.logs.FirstLineFormatter",
+                "format": "{asctime} {levelname} {name}: {message}",
+                "style": "{",
+            },
+        },
+        "handlers": {
+            "stderr": {"class": "logging.StreamHandler", "formatter": "line"},
+        },
+        "root": {"handlers": ["stderr"], "level": "WARNING"},
+        "loggers": {
+            # A line for every 404 or 401 would bury the real errors.
+            "django.request": {"level": "ERROR"},
+            # Requests that Django refuses by itself, such as one with a thousand
+            # parameters. Anyone can send them, and each would write a traceback.
+            "django.security": {"level": "CRITICAL"},
+            # These two are worth knowing: a refused CSRF check, and a wrong Host
+            # header. The host only passes on requests for this site, so the second
+            # means that DJANGO_ALLOWED_HOSTS is wrong.
+            "django.security.csrf": {"level": "WARNING"},
+            "django.security.DisallowedHost": {"level": "ERROR"},
+        },
+    }

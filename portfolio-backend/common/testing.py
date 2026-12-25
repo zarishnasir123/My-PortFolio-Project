@@ -1,5 +1,6 @@
 """Helpers for the tests of several apps."""
 from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from io import BytesIO
 from unittest.mock import patch
 
@@ -24,6 +25,14 @@ def make_upload(color="red", size=(40, 30), mode="RGB", image_format="PNG", **op
     content = BytesIO()
     Image.new(mode, size, color).save(content, image_format, **options)
     return SimpleUploadedFile("../../evil.php", content.getvalue(), "text/html")
+
+
+@contextmanager
+def expect_crash(test, error):
+    """The request inside fails with this error, and Django writes the crash to its log."""
+    # In this order. assertLogs checks nothing when an exception passes through it.
+    with test.assertLogs("django.request", level="ERROR"), test.assertRaises(error):
+        yield
 
 
 def stored_names(folder):
