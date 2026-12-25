@@ -10,7 +10,14 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .env import env_bool, env_count, env_list, env_origins, env_required
+from .env import (
+    env_bool,
+    env_count,
+    env_list,
+    env_origins,
+    env_required,
+    env_url_prefix,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -25,6 +32,11 @@ SECRET_KEY = env_required("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DJANGO_DEBUG")
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+
+# The host serves several sites under one hostname, and this one under /portfolio.
+# Every address that Django writes starts with it. Empty on your own computer.
+URL_PREFIX = env_url_prefix("DJANGO_URL_PREFIX")
+FORCE_SCRIPT_NAME = URL_PREFIX or None
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -53,6 +65,9 @@ MIDDLEWARE = [
     # Directly below SecurityMiddleware, and above every other middleware that
     # can answer by itself, so that its answer gets the CORS headers too.
     "corsheaders.middleware.CorsMiddleware",
+    # Serves the files of Django admin and the documentation on the host. In debug
+    # mode runserver does it.
+    *([] if DEBUG else ["whitenoise.middleware.WhiteNoiseMiddleware"]),
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -94,8 +109,12 @@ DATABASES = {
         "PASSWORD": env_required("DB_PASSWORD"),
         "HOST": os.environ.get("DB_HOST", "localhost"),
         "PORT": os.environ.get("DB_PORT", "5432"),
-        # Give up after 5 seconds instead of hanging when PostgreSQL is unreachable.
-        "OPTIONS": {"connect_timeout": 5},
+        "OPTIONS": {
+            # Give up after 5 seconds instead of hanging when PostgreSQL is unreachable.
+            "connect_timeout": 5,
+            # "require" on the host, where the database is another computer.
+            "sslmode": os.environ.get("DB_SSLMODE") or "prefer",
+        },
     }
 }
 
@@ -230,9 +249,17 @@ USE_TZ = True
 
 # Static files (Django admin assets, collected here for production)
 
-STATIC_URL = "static/"
+# With the prefix written out. Django would only add it to later requests, because a
+# WSGI server starts without it.
+STATIC_URL = f"{URL_PREFIX}/static/"
 
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # collectstatic also writes each file compressed.
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
 
 # Uploaded images
@@ -245,8 +272,9 @@ MEDIA_ROOT = os.environ.get("MEDIA_ROOT") or BASE_DIR / "media"
 IMAGE_MAX_BYTES = 2 * 1024 * 1024
 
 # Decoding takes about four bytes per pixel, however small the file is. This lets
-# through a 4K screenshot and a photo from a 12 megapixel phone.
-IMAGE_MAX_PIXELS = 12_500_000
+# through a 4K screenshot and a photo from a 12 megapixel phone. The host has much
+# less memory and sets a lower number.
+IMAGE_MAX_PIXELS = env_count("IMAGE_MAX_PIXELS", 12_500_000)
 
 
 # Rate limits
@@ -318,6 +346,8 @@ SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 # login of another.
 SESSION_COOKIE_NAME = "portfolio_sessionid"
 CSRF_COOKIE_NAME = "portfolio_csrftoken"
+# A browser sends them to this site only: "/portfolio/" on the host, "/" at home.
+SESSION_COOKIE_PATH = CSRF_COOKIE_PATH = f"{URL_PREFIX}/"
 
 
 # Logging

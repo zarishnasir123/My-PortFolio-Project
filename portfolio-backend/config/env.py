@@ -52,6 +52,14 @@ def env_origins(name):
     return origins
 
 
+def env_url_prefix(name):
+    """The part of the address that the host puts before this site: "/portfolio", or empty."""
+    prefix = os.environ.get(name, "")
+    if prefix and not re.fullmatch(r"(/[a-z0-9-]+)+", prefix):
+        raise ImproperlyConfigured(f"{name}: write it like /portfolio, or leave it empty.")
+    return prefix
+
+
 def env_count(name, default):
     """A whole number, 0 or more. The default applies when the variable is missing or empty."""
     value = os.environ.get(name, "").strip()

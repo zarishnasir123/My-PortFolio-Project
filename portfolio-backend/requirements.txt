@@ -9,3 +9,4 @@ jsonschema==4.26.0
 Pillow==13.0.0
 psycopg[binary]==3.3.11
 python-dotenv==1.2.4
+whitenoise==6.12.0

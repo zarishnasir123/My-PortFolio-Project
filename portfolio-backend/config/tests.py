@@ -8,7 +8,14 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
-from .env import env_bool, env_count, env_list, env_origins, env_required
+from .env import (
+    env_bool,
+    env_count,
+    env_list,
+    env_origins,
+    env_required,
+    env_url_prefix,
+)
 
 
 class EnvHelperTests(SimpleTestCase):
@@ -62,6 +69,15 @@ class EnvHelperTests(SimpleTestCase):
                 with self.assertRaisesMessage(ImproperlyConfigured, "SITES"):
                     env_origins("SITES")
 
+    def test_a_url_prefix_starts_with_a_slash_and_does_not_end_with_one(self):
+        for value in ("", "/portfolio", "/owner/portfolio-2"):
+            with self.subTest(value=value), patch.dict(os.environ, {"PREFIX": value}):
+                self.assertEqual(env_url_prefix("PREFIX"), value)
+        for value in ("portfolio", "/portfolio/", "/", "//evil.example", "/a b"):
+            with self.subTest(value=value), patch.dict(os.environ, {"PREFIX": value}):
+                with self.assertRaisesMessage(ImproperlyConfigured, "PREFIX"):
+                    env_url_prefix("PREFIX")
+
     def test_count_is_a_whole_number_or_the_default(self):
         for value, expected in {"": 0, "  ": 0, "0": 0, " 2 ": 2}.items():
             with self.subTest(value=value), patch.dict(os.environ, {"NUM_PROXIES": value}):
@@ -110,6 +126,63 @@ class HostSettingsTests(SimpleTestCase):
         # itself. The check keeps asking until someone has decided.
         self.assertEqual(hsts_forgotten.returncode, 1)
         self.assertIn("security.W004", hsts_forgotten.stderr)
+
+    def test_the_site_works_under_a_url_prefix(self):
+        # The first path is what a host sends that cuts the prefix off, the second one
+        # what it sends otherwise.
+        script = (
+            "import tempfile\n"
+            "from io import BytesIO\n"
+            "from pathlib import Path\n"
+            "from django.conf import settings\n"
+            "with tempfile.TemporaryDirectory() as folder:\n"
+            "    Path(folder, 'style.css').write_text('body {}')\n"
+            "    settings.STATIC_ROOT = folder\n"
+            "    from config.wsgi import application\n"
+            "    def get(path):\n"
+            "        environ = {'REQUEST_METHOD': 'GET', 'PATH_INFO': path, 'wsgi.input': BytesIO(),\n"
+            "                   'SERVER_NAME': 'testserver', 'SERVER_PORT': '80', 'wsgi.url_scheme': 'http'}\n"
+            "        answer = []\n"
+            "        body = application(environ, lambda status, headers: answer.append(status))\n"
+            "        content = b''.join(body).decode()\n"
+            "        getattr(body, 'close', lambda: None)()\n"
+            "        return answer[0], content\n"
+            "    for path in ('/api/docs/', '/portfolio/api/docs/'):\n"
+            "        status, page = get(path)\n"
+            "        print(status, '\"/portfolio/api/schema/\"' in page, '\"/portfolio/static/' in page)\n"
+            "    print(*get('/portfolio/static/style.css'))\n"
+            "    print(get('/portfoliox/api/docs/')[0])\n"
+            "    print(settings.SESSION_COOKIE_PATH, settings.CSRF_COOKIE_PATH)\n"
+        )
+
+        ran = self.run_python("-c", script, DJANGO_URL_PREFIX="/portfolio", DJANGO_HTTPS="False")
+
+        self.assertEqual(
+            ran.stdout.splitlines(),
+            [
+                "200 OK True True",
+                "200 OK True True",
+                "200 OK body {}",
+                "404 Not Found",
+                "/portfolio/ /portfolio/",
+            ],
+            ran.stderr,
+        )
+
+    def test_the_host_encrypts_its_database_connection_and_takes_smaller_images(self):
+        script = (
+            "from django.conf import settings\n"
+            "print(settings.DATABASES['default']['OPTIONS']['sslmode'], settings.IMAGE_MAX_PIXELS)\n"
+        )
+        environment = {"DJANGO_SETTINGS_MODULE": "config.settings"}
+
+        host = self.run_python(
+            "-c", script, DB_SSLMODE="require", IMAGE_MAX_PIXELS="4000000", **environment
+        )
+        usual = self.run_python("-c", script, DB_SSLMODE="", IMAGE_MAX_PIXELS="", **environment)
+
+        self.assertEqual(host.stdout.split(), ["require", "4000000"], host.stderr)
+        self.assertEqual(usual.stdout.split(), ["prefer", "12500000"], usual.stderr)
 
     def test_a_site_for_cors_that_is_written_wrongly_stops_startup(self):
         # A server starts without Django's checks, so the settings refuse it themselves.
