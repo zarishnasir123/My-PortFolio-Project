@@ -19,9 +19,9 @@ class LoginTests(APITestCase):
             "owner", "owner@example.com", PASSWORD
         )
 
-    def log_in(self, username, password=PASSWORD):
+    def log_in(self, username, password=PASSWORD, **extra):
         return self.client.post(
-            reverse("auth-login"), {"username": username, "password": password}
+            reverse("auth-login"), {"username": username, "password": password}, **extra
         )
 
     def test_the_administrator_logs_in_and_reads_their_own_account(self):
@@ -59,6 +59,18 @@ class LoginTests(APITestCase):
 
         # A different answer would tell a stranger which usernames exist.
         self.assertEqual(len(answers), 1)
+
+    def test_one_address_gets_twenty_tries_an_hour(self):
+        tries = [self.log_in("owner", "wrong").status_code for _ in range(20)]
+
+        refused = self.log_in("owner")
+        elsewhere = self.log_in("owner", REMOTE_ADDR="198.51.100.7")
+
+        self.assertEqual(tries, [status.HTTP_401_UNAUTHORIZED] * 20)
+        # By now even the right password has to wait, but only from that address.
+        self.assertEqual(refused.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertLessEqual(int(refused["Retry-After"]), 3600)
+        self.assertEqual(elsewhere.status_code, status.HTTP_200_OK)
 
 
 class TokenTests(APITestCase):

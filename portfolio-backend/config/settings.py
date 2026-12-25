@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .env import env_bool, env_list, env_required
+from .env import env_bool, env_count, env_list, env_required
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -120,6 +120,12 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
+    # Requests per address. Only a view that names one of these scopes is limited.
+    "DEFAULT_THROTTLE_RATES": {"contact": "10/day", "login": "20/hour"},
+    # How many proxies stand between a visitor and Django. With 0 the address of
+    # the connection counts and X-Forwarded-For is ignored. Left unset, DRF would
+    # trust that header, and a client could invent a new address for every request.
+    "NUM_PROXIES": env_count("NUM_PROXIES", 0),
 }
 
 
@@ -169,3 +175,19 @@ IMAGE_MAX_BYTES = 2 * 1024 * 1024
 # Decoding takes about four bytes per pixel, however small the file is. This lets
 # through a 4K screenshot and a photo from a 12 megapixel phone.
 IMAGE_MAX_PIXELS = 12_500_000
+
+
+# Rate limits
+
+# The counters behind the limits per address live in PostgreSQL. The free host
+# stops an idle process after 30 minutes, and counters kept in its memory would
+# start again at zero, and every process would count on its own.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
+}
+
+# The inbox takes this many messages in 24 hours, whoever sends them.
+CONTACT_MAX_PER_DAY = 100

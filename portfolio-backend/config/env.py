@@ -23,3 +23,13 @@ def env_list(name):
     """A comma-separated variable as a list: "a.com, b.com" gives ["a.com", "b.com"]."""
     items = os.environ.get(name, "").split(",")
     return [item.strip() for item in items if item.strip()]
+
+
+def env_count(name, default):
+    """A whole number, 0 or more. The default applies when the variable is missing or empty."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    if not value.isascii() or not value.isdigit():
+        raise ImproperlyConfigured(f"{name} must be a whole number, 0 or more.")
+    return int(value)
