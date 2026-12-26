@@ -1,5 +1,8 @@
 from ipaddress import IPv6Network, ip_address
 
+from django.conf import settings
+from django.utils.crypto import constant_time_compare
+from rest_framework.settings import api_settings
 from rest_framework.throttling import ScopedRateThrottle
 
 
@@ -14,9 +17,8 @@ class AddressRateThrottle(ScopedRateThrottle):
     """
 
     def get_ident(self, request):
-        ident = super().get_ident(request)
         try:
-            address = ip_address(ident)
+            address = ip_address(self.get_visitor(request))
         except ValueError:
             return request.META.get("REMOTE_ADDR", "")
         if address.version == 6 and address.ipv4_mapped:
@@ -26,6 +28,21 @@ class AddressRateThrottle(ScopedRateThrottle):
         # A provider gives every customer a whole /64 network. Counted one by one,
         # its addresses would give one computer a new allowance for every request.
         return str(IPv6Network((int(address), 64), strict=False))
+
+    def get_visitor(self, request):
+        """The address that counts, still as a text that may be anything."""
+        # The dashboard logs in from its own server. Counted by that address, a stranger
+        # could use up the tries of the owner. So the server says for whom it asks, and a
+        # key that only the two servers know proves that it is the dashboard.
+        key = request.headers.get("X-Dashboard-Key", "")
+        if settings.DASHBOARD_KEY and constant_time_compare(key, settings.DASHBOARD_KEY):
+            return request.headers.get("X-Visitor-Address", "")
+        # Every proxy adds one address. With more of them the client has written some
+        # itself, and then the address of the connection counts.
+        forwarded = request.headers.get("X-Forwarded-For", "").split(",")
+        if len(forwarded) > max(api_settings.NUM_PROXIES, 1):
+            return request.META.get("REMOTE_ADDR", "")
+        return super().get_ident(request)
 
 
 class JSONPostThrottleMixin:

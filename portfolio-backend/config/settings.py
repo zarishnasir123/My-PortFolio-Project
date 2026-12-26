@@ -8,11 +8,14 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 from .env import (
     env_bool,
     env_count,
+    env_email,
+    env_key,
     env_list,
     env_origins,
     env_required,
@@ -27,13 +30,13 @@ load_dotenv(BASE_DIR / ".env")
 
 # Core
 
-SECRET_KEY = env_required("DJANGO_SECRET_KEY")
+SECRET_KEY = env_key("DJANGO_SECRET_KEY")
 
 DEBUG = env_bool("DJANGO_DEBUG")
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
-# The host serves several sites under one hostname, and this one under /portfolio.
+# A host can serve several sites under one hostname, and this one lies under /portfolio there.
 # Every address that Django writes starts with it. Empty on your own computer.
 URL_PREFIX = env_url_prefix("DJANGO_URL_PREFIX")
 FORCE_SCRIPT_NAME = URL_PREFIX or None
@@ -128,7 +131,12 @@ AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        # The password is the only lock, and the login limit counts per address: somebody
+        # with many addresses has many tries.
+        "OPTIONS": {"min_length": 15},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
@@ -142,9 +150,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
     # Bearer tokens only. Django admin keeps its session login, but that session
     # does not open the API.
-    "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication"
-    ],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.authentication.TokenAuthentication"],
     # JSON in, JSON out. Upload views opt in to multipart themselves.
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["common.parsers.JSONParser"],
@@ -154,11 +160,14 @@ REST_FRAMEWORK = {
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
     # Requests per address. A view is limited only when it names one of these scopes.
     # "login" also counts the tries at Django admin's login form.
-    "DEFAULT_THROTTLE_RATES": {"contact": "10/day", "login": "20/hour"},
+    "DEFAULT_THROTTLE_RATES": {"contact": "10/day", "login": "20/hour", "docs": "60/hour"},
     # How many proxies stand between a visitor and Django. With 0 the address of
     # the connection counts and X-Forwarded-For is ignored. Left unset, DRF would
     # trust that header, and a client could invent a new address for every request.
     "NUM_PROXIES": env_count("NUM_PROXIES", 0),
+    # Without this list the documentation puts whatever stands behind ?version= into a
+    # header of its answer.
+    "ALLOWED_VERSIONS": ["v1"],
 }
 
 
@@ -222,18 +231,22 @@ SPECTACULAR_SETTINGS = {
 
 # API tokens (SimpleJWT)
 
+# apps/accounts/tokens.py adds the rules that it does not have itself.
 SIMPLE_JWT = {
-    # Separate from SECRET_KEY, so one can be replaced without touching the other.
-    "SIGNING_KEY": env_required("JWT_SIGNING_KEY"),
+    # Separate from SECRET_KEY. Whoever finds one of the two still cannot make a token.
+    "SIGNING_KEY": env_key("JWT_SIGNING_KEY"),
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    # Counted from the login. After that only the password opens a new session.
     "REFRESH_TOKEN_LIFETIME": timedelta(hours=24),
     # Every refresh returns a new refresh token and blacklists the one it used.
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
     "USER_AUTHENTICATION_RULE": "apps.accounts.authentication.is_active_administrator",
-    # Changing the password makes every older token useless.
-    "CHECK_REVOKE_TOKEN": True,
 }
+
+# With this key the server of the dashboard proves itself at the login, see
+# common/throttles.py. Empty while the dashboard runs on your own computer.
+DASHBOARD_KEY = env_key("DASHBOARD_KEY") if os.environ.get("DASHBOARD_KEY") else ""
 
 
 # Internationalization
@@ -242,7 +255,9 @@ LANGUAGE_CODE = "en-us"
 
 TIME_ZONE = "UTC"
 
-USE_I18N = True
+# English only. With True the documentation loads every language that somebody writes
+# behind ?lang=, and keeps it in memory.
+USE_I18N = False
 
 USE_TZ = True
 
@@ -286,11 +301,39 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "django_cache",
+        # With the usual 300, somebody with many addresses could push the counters out.
+        "OPTIONS": {"MAX_ENTRIES": 10_000},
     }
 }
 
 # The inbox takes this many messages in 24 hours, whoever sends them.
 CONTACT_MAX_PER_DAY = 100
+
+
+# Email
+
+# A copy of every new message goes to this address. While it is empty nothing is
+# sent, and the messages wait in the dashboard.
+CONTACT_NOTIFY_EMAIL = env_email("CONTACT_NOTIFY_EMAIL")
+
+if CONTACT_NOTIFY_EMAIL:
+    EMAIL_HOST = env_required("EMAIL_HOST")
+    # Port 465 is encrypted from the start. Any other one starts in plain text and has
+    # to switch to encryption, or Django sends neither the password nor the email.
+    EMAIL_PORT = env_count("EMAIL_PORT", 587)
+    EMAIL_USE_SSL = EMAIL_PORT == 465
+    EMAIL_USE_TLS = not EMAIL_USE_SSL
+    # Without a user Django does not log in. A host's own mail server may allow that.
+    # Without a password it would skip the login as well, and never say so.
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
+    EMAIL_HOST_PASSWORD = env_required("EMAIL_HOST_PASSWORD") if EMAIL_HOST_USER else ""
+    # The user of a mailbox is its address. Anywhere else EMAIL_FROM has to say it.
+    DEFAULT_FROM_EMAIL = (
+        env_email("EMAIL_FROM") or env_email("EMAIL_HOST_USER") or env_required("EMAIL_FROM")
+    )
+    # Seconds for each step with the mail server. The visitor waits for all of them, and
+    # the form gives up after 40.
+    EMAIL_TIMEOUT = 8
 
 
 # Other sites (CORS)
@@ -319,6 +362,10 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
 # One switch for a host that is reached over HTTPS only. It stays off on your own
 # computer, where the development server speaks plain HTTP.
 if env_bool("DJANGO_HTTPS"):
+    # With 0 everybody behind the host's proxy would share one login limit, and a stranger
+    # could lock the owner out.
+    if not REST_FRAMEWORK["NUM_PROXIES"]:
+        raise ImproperlyConfigured("NUM_PROXIES has to be 1 or more behind the host's proxy.")
     # The host's proxy ends the encrypted connection and passes plain HTTP on.
     # This header tells Django what the visitor used. Without it the redirect
     # below would never end. It is safe only behind a proxy that sets the header
@@ -341,13 +388,16 @@ SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 # Cookies of Django admin (the API sets none)
 
-# A browser keeps cookies per hostname, and the host serves three Django sites
-# under one. With Django's own names, opening the admin of one site would end the
-# login of another.
+# A browser keeps cookies per hostname, and a host can serve several sites under
+# one. With Django's own names, opening the admin of one site would end the login
+# of another.
 SESSION_COOKIE_NAME = "portfolio_sessionid"
 CSRF_COOKIE_NAME = "portfolio_csrftoken"
 # A browser sends them to this site only: "/portfolio/" on the host, "/" at home.
 SESSION_COOKIE_PATH = CSRF_COOKIE_PATH = f"{URL_PREFIX}/"
+# Django keeps a login for two weeks. For a browser all sites of a hostname are one, so
+# a hole in another one could use a login that is still open here.
+SESSION_COOKIE_AGE = 8 * 60 * 60
 
 
 # Logging
@@ -382,5 +432,8 @@ if not DEBUG:
             # means that DJANGO_ALLOWED_HOSTS is wrong.
             "django.security.csrf": {"level": "WARNING"},
             "django.security.DisallowedHost": {"level": "ERROR"},
+            # Every login and every wrong password, with the address of the visitor. The
+            # host's own log has only the address of the dashboard's server.
+            "apps.accounts.signals": {"level": "INFO"},
         },
     }

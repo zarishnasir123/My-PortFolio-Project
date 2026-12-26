@@ -477,6 +477,8 @@ class AccessReviewTests(APITestCase):
         self.assertEqual(every - named, {"api/"})
         # It does not see what stands behind a namespace either.
         self.assertEqual(set(resolver.namespace_dict), {"admin"})
+        # And it asks only the addresses below /api/. DRF protects no other one.
+        self.assertEqual({pattern for pattern in named if not pattern.startswith("api/")}, set())
 
     def test_the_public_list_names_only_addresses_that_exist(self):
         self.assertLessEqual(PUBLIC_URL_NAMES, {name for name, _ in api_addresses()})

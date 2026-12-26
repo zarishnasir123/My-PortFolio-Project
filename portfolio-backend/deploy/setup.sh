@@ -23,19 +23,22 @@ read -rp "Database name [${account}_portfolio]: " db_name
 read -rp "Database user [${account}_portfolio]: " db_user
 read -rsp "Password of that user (letters and digits only): " db_password
 echo
-if [[ ! "$db_password" =~ ^[A-Za-z0-9]{12,}$ ]]; then
-  echo "Use at least 12 letters and digits, so that no tool misreads the password." >&2
+# The host's databases can be reached from the internet, and there is no other lock.
+if [[ ! "$db_password" =~ ^[A-Za-z0-9]{32,}$ ]]; then
+  echo "Use at least 32 letters and digits, made by a program and not by you." >&2
   exit 1
 fi
 
 cat > .env <<END
 DJANGO_SECRET_KEY=$(new_key)
 JWT_SIGNING_KEY=$(new_key)
+# Vercel gets the same text, as DASHBOARD_KEY.
+DASHBOARD_KEY=$(new_key)
 DJANGO_DEBUG=False
 DJANGO_ALLOWED_HOSTS=${account}.alwaysdata.net
 DJANGO_URL_PREFIX=/portfolio
 DJANGO_HTTPS=True
-# The same value as the site at the top of this hostname, because the last one wins.
+# If another site on this hostname sends HSTS too, take its value: the last one wins.
 DJANGO_HSTS_SECONDS=86400
 DB_NAME=${db_name:-${account}_portfolio}
 DB_USER=${db_user:-${account}_portfolio}
@@ -44,11 +47,18 @@ DB_HOST=postgresql-${account}.alwaysdata.net
 DB_PORT=5432
 DB_SSLMODE=require
 MEDIA_ROOT=${root}/media
-# Three sites share 256 MB. A PNG takes up to 10 bytes per pixel while it is converted.
+# A free account has 256 MB in all. A PNG takes up to 10 bytes per pixel while it is converted.
 IMAGE_MAX_PIXELS=4000000
 # The host's proxy adds the visitor's address and removes what a visitor sends.
 NUM_PROXIES=1
 # The address of the frontend, once it is online.
 CORS_ALLOWED_ORIGINS=
+# Who gets a copy of every message. Empty means nobody.
+CONTACT_NOTIFY_EMAIL=
+# The host's own mail server. It knows its sites, so no password lies here.
+EMAIL_HOST=smtp-${account}.alwaysdata.net
+EMAIL_PORT=465
+EMAIL_FROM=${account}@alwaysdata.net
 END
-echo "Written: .env. Next: bash deploy/update.sh"
+echo "Written: .env. Two lines in it are for you: CORS_ALLOWED_ORIGINS and CONTACT_NOTIFY_EMAIL."
+echo "Then: bash deploy/update.sh"

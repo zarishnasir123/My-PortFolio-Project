@@ -9,8 +9,9 @@ from django.utils.text import slugify
 from common.files import delete_after_commit
 from common.models import TimeStampedModel
 
-# /projects/featured/ is an endpoint of its own, so no project may use that slug.
-RESERVED_SLUGS = {"featured"}
+# No project may use these. /projects/featured/ is an endpoint of its own, and in the
+# dashboard /admin/projects/new is the form for the next project.
+RESERVED_SLUGS = {"featured", "new"}
 
 # The texts that every published case study has. The title is required anyway, and
 # the other texts stay optional, because not every project needs them.

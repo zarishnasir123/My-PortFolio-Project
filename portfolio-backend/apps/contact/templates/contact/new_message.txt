@@ -1,0 +1,11 @@
+{% autoescape off %}{{ name }} wrote: {{ subject }}
+
+{{ quoted }}
+
+--
+From: {{ name }}, {{ email }}
+Please write your answer to this address. In some mailboxes "Reply" would come back to you.
+{% if dashboard_url %}In the dashboard: {{ dashboard_url }}
+{% endif %}
+Sent by the contact form of your portfolio. The visitor typed the name and the address, and nobody has checked them.
+{% endautoescape %}

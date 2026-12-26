@@ -1,0 +1,67 @@
+{% comment %}
+Mail programs know only a little HTML: tables, colours and styles on each element. No
+pictures, because most of them ask before they load one.
+{% endcomment %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f7efe8">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f7efe8">
+<tr>
+<td align="center" style="padding:32px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;text-align:left">
+<tr>
+<td style="padding:28px 32px 26px;background:#7c2c42;color:#f7efe8;word-break:break-word">
+<p style="margin:0 0 8px;font-size:14px;line-height:20px;color:#f0d5cd">{{ name }} wrote to you</p>
+<h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:33px;font-weight:normal;color:#ffffff">{{ subject }}</h1>
+</td>
+</tr>
+<tr>
+<td style="padding:28px 32px 0;background:#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td dir="auto" style="padding:20px 22px;background:#fbf6f1;border-left:3px solid #ab3d59;font-size:16px;line-height:25px;color:#2b1a1f;white-space:pre-wrap;word-break:break-word">{{ text|linebreaksbr }}</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td style="padding:24px 32px 0;background:#ffffff;font-size:15px;line-height:23px;color:#2b1a1f;word-break:break-word">
+<strong>{{ name }}</strong><br>
+<span style="color:#6d4b54">{{ email }}</span>
+</td>
+</tr>
+<tr>
+<td style="padding:20px 32px 24px;background:#ffffff">
+{# Two tables, so that the link goes below the button where both are too wide. #}
+<table role="presentation" align="left" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td style="background:#ab3d59;border-radius:8px;white-space:nowrap"><a href="mailto:{{ email|urlencode:'@' }}?subject=Re%3A%20{{ subject|urlencode:'' }}" style="display:inline-block;padding:13px 24px;font-size:15px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none">Answer by email</a></td>
+<td width="20"></td>
+</tr>
+</table>
+{% if dashboard_url %}<table role="presentation" align="left" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td style="padding:13px 0;font-size:15px;line-height:20px"><a href="{{ dashboard_url }}" style="color:#8f3049">Open in the dashboard</a></td>
+</tr>
+</table>
+{% endif %}</td>
+</tr>
+<tr>
+<td style="padding:0 32px 24px;background:#ffffff;font-size:13px;line-height:19px;color:#6d4b54">Please answer with the button. In some mailboxes &ldquo;Reply&rdquo; would come back to you.</td>
+</tr>
+<tr>
+<td style="padding:16px 32px 20px;background:#fbf6f1;font-size:12px;line-height:18px;color:#6d4b54">Sent by the contact form of your portfolio. The visitor typed the name and the address, and nobody has checked them.</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

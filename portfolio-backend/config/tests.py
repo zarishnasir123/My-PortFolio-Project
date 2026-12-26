@@ -11,6 +11,8 @@ from django.test import SimpleTestCase
 from .env import (
     env_bool,
     env_count,
+    env_email,
+    env_key,
     env_list,
     env_origins,
     env_required,
@@ -24,6 +26,15 @@ class EnvHelperTests(SimpleTestCase):
             with self.subTest(environ=environ), patch.dict(os.environ, environ, clear=True):
                 with self.assertRaisesMessage(ImproperlyConfigured, "DB_PASSWORD"):
                     env_required("DB_PASSWORD")
+
+    def test_a_key_that_could_be_guessed_stops_startup(self):
+        key = token_urlsafe(50)
+        with patch.dict(os.environ, {"JWT_SIGNING_KEY": key}):
+            self.assertEqual(env_key("JWT_SIGNING_KEY"), key)
+        for value in ("", "secret", key[:49]):
+            with self.subTest(value=value), patch.dict(os.environ, {"JWT_SIGNING_KEY": value}):
+                with self.assertRaisesMessage(ImproperlyConfigured, "JWT_SIGNING_KEY"):
+                    env_key("JWT_SIGNING_KEY")
 
     def test_bool_takes_true_or_false_and_nothing_else(self):
         for value, expected in {"True": True, "False": False, "": False}.items():
@@ -69,6 +80,15 @@ class EnvHelperTests(SimpleTestCase):
                 with self.assertRaisesMessage(ImproperlyConfigured, "SITES"):
                     env_origins("SITES")
 
+    def test_an_email_address_is_one_address_and_nothing_else(self):
+        for value in ("", "me@example.com", " me+site@mail.example.com "):
+            with self.subTest(value=value), patch.dict(os.environ, {"TO": value}):
+                self.assertEqual(env_email("TO"), value.strip())
+        for value in ("a@example.com,b@example.com", "Me <me@example.com>", "me", "me@localhost2"):
+            with self.subTest(value=value), patch.dict(os.environ, {"TO": value}):
+                with self.assertRaisesMessage(ImproperlyConfigured, "TO must be one email"):
+                    env_email("TO")
+
     def test_a_url_prefix_starts_with_a_slash_and_does_not_end_with_one(self):
         for value in ("", "/portfolio", "/owner/portfolio-2"):
             with self.subTest(value=value), patch.dict(os.environ, {"PREFIX": value}):
@@ -105,6 +125,7 @@ class HostSettingsTests(SimpleTestCase):
             "DJANGO_DEBUG": "False",
             "DJANGO_SECRET_KEY": token_urlsafe(50),
             "DJANGO_ALLOWED_HOSTS": "testserver",
+            "NUM_PROXIES": "1",
             **variables,
         }
         return subprocess.run(
@@ -184,6 +205,52 @@ class HostSettingsTests(SimpleTestCase):
         self.assertEqual(host.stdout.split(), ["require", "4000000"], host.stderr)
         self.assertEqual(usual.stdout.split(), ["prefer", "12500000"], usual.stderr)
 
+    def test_the_email_needs_a_server_and_a_sender_once_somebody_should_get_it(self):
+        def read(**variables):
+            script = (
+                "from django.conf import settings\n"
+                "print(settings.EMAIL_HOST, settings.EMAIL_PORT, settings.EMAIL_USE_TLS,"
+                " settings.EMAIL_USE_SSL, settings.DEFAULT_FROM_EMAIL)\n"
+            )
+            empty = dict.fromkeys(
+                ("CONTACT_NOTIFY_EMAIL", "EMAIL_HOST", "EMAIL_PORT", "EMAIL_HOST_USER",
+                 "EMAIL_HOST_PASSWORD", "EMAIL_FROM"),
+                "",
+            )
+            return self.run_python(
+                "-c",
+                script,
+                DJANGO_SETTINGS_MODULE="config.settings",
+                **{**empty, **variables},
+            )
+
+        on = {"CONTACT_NOTIFY_EMAIL": "me@example.com", "EMAIL_HOST": "smtp.example.com"}
+        user = {"EMAIL_HOST_USER": "form@example.com"}
+        with_login = read(**on, **user, EMAIL_HOST_PASSWORD="secret")
+        without_login = read(**on, EMAIL_PORT="465", EMAIL_FROM="site@example.com")
+        no_password = read(**on, **user)
+        no_sender = read(**on)
+        no_address = read(**on, EMAIL_HOST_USER="apikey", EMAIL_HOST_PASSWORD="secret")
+        no_server = read(CONTACT_NOTIFY_EMAIL="me@example.com")
+        switched_off = read()
+
+        self.assertEqual(
+            with_login.stdout.split(),
+            ["smtp.example.com", "587", "True", "False", "form@example.com"],
+            with_login.stderr,
+        )
+        self.assertEqual(
+            without_login.stdout.split(),
+            ["smtp.example.com", "465", "False", "True", "site@example.com"],
+            without_login.stderr,
+        )
+        # An email that nobody could send would only show in the log, much later.
+        self.assertIn("Set the EMAIL_HOST_PASSWORD", no_password.stderr)
+        self.assertIn("Set the EMAIL_FROM", no_sender.stderr)
+        self.assertIn("EMAIL_HOST_USER must be one email address", no_address.stderr)
+        self.assertIn("Set the EMAIL_HOST ", no_server.stderr)
+        self.assertEqual(switched_off.returncode, 0, switched_off.stderr)
+
     def test_a_site_for_cors_that_is_written_wrongly_stops_startup(self):
         # A server starts without Django's checks, so the settings refuse it themselves.
         ran = self.run_python(
@@ -215,6 +282,16 @@ class HostSettingsTests(SimpleTestCase):
             ran.stderr,
         )
 
+    def test_https_without_the_number_of_proxies_stops_startup(self):
+        # Otherwise all visitors would share one login limit, and nobody would notice.
+        for number in ("", "0"):
+            with self.subTest(number=number):
+                ran = self.run_python(
+                    "manage.py", "check", DJANGO_HTTPS="True", NUM_PROXIES=number
+                )
+                self.assertEqual(ran.returncode, 1)
+                self.assertIn("NUM_PROXIES has to be 1 or more", ran.stderr)
+
     def test_a_crash_is_written_to_stderr_and_everyday_refusals_are_not(self):
         script = (
             "import logging\n"
@@ -231,6 +308,8 @@ class HostSettingsTests(SimpleTestCase):
             "with patch.object(HealthCheckView, 'get', side_effect=error):\n"
             "    print(client.get('/api/health/').status_code)\n"
             "logging.getLogger('apps.contact.views').warning('a line of our own')\n"
+            "logging.getLogger('apps.contact.views').info('not worth a line')\n"
+            "logging.getLogger('apps.accounts.signals').info('Login from 192.0.2.1.')\n"
             "server = logging.getLogger('django.server')\n"
             "print(len(server.handlers), server.disabled)\n"
         )
@@ -245,6 +324,8 @@ class HostSettingsTests(SimpleTestCase):
         self.assertEqual(ran.stderr.count("RuntimeError: the reason"), 1)
         self.assertNotIn("a quoted row", ran.stderr)
         self.assertIn("WARNING apps.contact.views: a line of our own", ran.stderr)
+        self.assertNotIn("not worth a line", ran.stderr)
+        self.assertIn("INFO apps.accounts.signals: Login from 192.0.2.1.", ran.stderr)
         # Everybody can cause these two, as often as they like.
         self.assertNotIn("Not Found", ran.stderr)
         self.assertNotIn("TooManyFieldsSent", ran.stderr)

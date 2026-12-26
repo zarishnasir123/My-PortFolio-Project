@@ -27,7 +27,7 @@ class ContactMessage(models.Model):
         ordering = ["-created_at", "-id"]
         constraints = [
             # The three shapes a row may have. PostgreSQL checks neither choices
-            # nor the two methods below, so this keeps a status and its dates together.
+            # nor the methods below, so this keeps a status and its dates together.
             models.CheckConstraint(
                 condition=(
                     Q(
@@ -64,4 +64,11 @@ class ContactMessage(models.Model):
             return
         self.status = MessageStatus.ARCHIVED
         self.archived_at = timezone.now()
+        self.save(update_fields=["status", "archived_at"])
+
+    def unarchive(self):
+        """Take the message out of the archive. One that is not in it stays as it is."""
+        # The date of reading was kept, so it still says what the message was before.
+        self.status = MessageStatus.READ if self.read_at else MessageStatus.NEW
+        self.archived_at = None
         self.save(update_fields=["status", "archived_at"])

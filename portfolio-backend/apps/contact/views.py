@@ -15,6 +15,7 @@ from common.schema import DetailSerializer
 from common.throttles import AddressRateThrottle, JSONPostThrottleMixin
 from common.views import ListFiltersMixin
 
+from .emails import notify_owner
 from .models import ContactMessage
 from .serializers import (
     ContactFormSerializer,
@@ -60,7 +61,7 @@ class ContactView(JSONPostThrottleMixin, CreateAPIView):
                 "Contact form: the hidden field was filled in. Nothing was stored."
             )
             return
-        serializer.save()
+        notify_owner(serializer.save())
 
 
 class AdminMessageViewSet(ListFiltersMixin, ReadOnlyModelViewSet):
@@ -72,7 +73,7 @@ class AdminMessageViewSet(ListFiltersMixin, ReadOnlyModelViewSet):
 
     def get_queryset(self):
         messages = ContactMessage.objects.all()
-        if self.action in {"mark_read", "archive"}:
+        if self.action in {"mark_read", "archive", "unarchive"}:
             # Each action reads the row first and saves it afterwards. Without the
             # lock, one that arrives in between would be working on an old copy.
             messages = messages.select_for_update()
@@ -99,4 +100,13 @@ class AdminMessageViewSet(ListFiltersMixin, ReadOnlyModelViewSet):
         """Put a message away. It is kept."""
         message = self.get_object()
         message.archive()
+        return Response(self.get_serializer(message).data)
+
+    @extend_schema(request=None)
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def unarchive(self, request, pk=None):
+        """Take a message out of the archive. It is new or read again, as before."""
+        message = self.get_object()
+        message.unarchive()
         return Response(self.get_serializer(message).data)

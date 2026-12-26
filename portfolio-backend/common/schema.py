@@ -1,5 +1,6 @@
 """What drf-spectacular cannot read from the code, written once for all endpoints."""
 from django.urls import get_script_prefix
+from drf_spectacular.contrib.rest_framework_simplejwt import SimpleJWTScheme
 from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse
@@ -34,6 +35,12 @@ class DetailSerializer(serializers.Serializer):
     """An answer that is one sentence. Most errors look like this."""
 
     detail = serializers.CharField()
+
+
+class TokenScheme(SimpleJWTScheme):
+    """Our own check of a token reads it from the same header as the one of SimpleJWT."""
+
+    target_class = "apps.accounts.authentication.TokenAuthentication"
 
 
 class APISchema(AutoSchema):

@@ -2,7 +2,8 @@
 import os
 import re
 
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.validators import validate_email
 
 # Scheme, host and port, the way a browser writes them.
 ORIGIN = re.compile(r"https?://[a-z0-9-]+(\.[a-z0-9-]+)*(:[0-9]+)?")
@@ -15,6 +16,14 @@ def env_required(name):
         raise ImproperlyConfigured(
             f"Set the {name} environment variable (see .env.example)."
         )
+    return value
+
+
+def env_key(name):
+    """A secret key. A short one could be guessed, so it stops startup."""
+    value = env_required(name)
+    if len(value) < 50:
+        raise ImproperlyConfigured(f"{name} is too short. .env.example shows how to make a key.")
     return value
 
 
@@ -50,6 +59,23 @@ def env_origins(name):
                 "without a slash at the end and with a port only if it is not the usual one."
             )
     return origins
+
+
+def env_email(name):
+    """
+    One email address, or empty.
+
+    Two addresses, or one with a name around it, would only fail when an email is sent.
+    """
+    value = os.environ.get(name, "").strip()
+    if value:
+        try:
+            validate_email(value)
+        except ValidationError:
+            raise ImproperlyConfigured(
+                f"{name} must be one email address, like me@example.com."
+            ) from None
+    return value
 
 
 def env_url_prefix(name):

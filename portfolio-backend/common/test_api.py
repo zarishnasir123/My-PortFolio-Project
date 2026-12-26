@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.test.utils import override_script_prefix
+from django.utils.translation import trans_real
 from drf_spectacular.generators import SchemaGenerator
 from jsonschema import Draft202012Validator, FormatChecker
 from rest_framework import status
@@ -75,6 +76,25 @@ class DocumentationTests(APITestCase):
                 # The page shares its address with Django admin, so no foreign script.
                 self.assertNotRegex(page.content.decode(), r'src="(https?:)?//')
 
+    def test_it_takes_nothing_from_the_address(self):
+        for version in ("%0A", "x%22; filename=%22evil.bat"):
+            with self.subTest(version):
+                schema = self.client.get(f"/api/schema/?version={version}")
+                self.assertEqual(schema.status_code, status.HTTP_200_OK)
+                self.assertNotIn("evil", schema["Content-Disposition"])
+
+        # A language would stay in memory, and there are a hundred of them.
+        self.client.get("/api/schema/?lang=de")
+        self.assertNotIn("de", trans_real._translations)
+
+    @patch.dict(SimpleRateThrottle.THROTTLE_RATES, {"docs": "2/hour"})
+    def test_one_address_cannot_keep_the_server_busy_with_it(self):
+        answers = [self.client.get("/api/schema/").status_code for _ in range(3)]
+        elsewhere = self.client.get("/api/schema/", REMOTE_ADDR="203.0.113.9")
+
+        self.assertEqual(answers, [200, 200, 429])
+        self.assertEqual(elsewhere.status_code, status.HTTP_200_OK)
+
     def test_it_knows_the_url_prefix_of_the_host(self):
         for prefix, server in (("/", "/"), ("/portfolio/", "/portfolio")):
             with self.subTest(prefix), override_script_prefix(prefix):
@@ -105,6 +125,7 @@ class DocumentationTests(APITestCase):
             "projects/{slug}/unpublish",
             "messages/{id}/mark-read",
             "messages/{id}/archive",
+            "messages/{id}/unarchive",
         ):
             with self.subTest(action):
                 self.assertNotIn("requestBody", self.paths[f"{admin}/{action}/"]["post"])
@@ -273,6 +294,7 @@ class WholeApiTests(APITestCase):
         call("get", message, 200)
         call("post", f"{message}mark-read/", 200)
         call("post", f"{message}archive/", 200)
+        call("post", f"{message}unarchive/", 200)
         call("get", f"{v1}/admin/messages/", 400, {"status": "SPAM"})
 
         call("post", f"{project}unpublish/", 200)

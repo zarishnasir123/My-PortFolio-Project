@@ -6,11 +6,14 @@ from django.http import FileResponse
 from django.utils.cache import get_conditional_response
 from django.utils.http import quote_etag
 from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.views import SpectacularJSONAPIView
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from .throttles import AddressRateThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +41,13 @@ class HealthCheckView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         return Response({"status": "ok", "database": "ok"})
+
+
+class SchemaView(SpectacularJSONAPIView):
+    """The description of the API. It has a limit, because every request builds it anew."""
+
+    throttle_classes = [AddressRateThrottle]
+    throttle_scope = "docs"
 
 
 class NotFoundView(APIView):

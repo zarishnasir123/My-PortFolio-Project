@@ -2,11 +2,15 @@ import logging
 import sys
 import time
 from datetime import timedelta
+from email import message_from_bytes, policy
+from smtplib import SMTPDataError
 from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.exceptions import ValidationError
+from django.core.mail.backends.locmem import EmailBackend
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -220,6 +224,157 @@ class ContactFormTests(APITestCase):
                 self.assertNotIn(FORM["subject"], response.content.decode())
 
 
+@override_settings(
+    CONTACT_NOTIFY_EMAIL="owner@example.com",
+    DEFAULT_FROM_EMAIL="form@example.net",
+    CORS_ALLOWED_ORIGINS=["https://portfolio.example"],
+)
+class NewMessageEmailTests(APITestCase):
+    """Django keeps every email of a test in mail.outbox and sends none."""
+
+    def send(self, **changes):
+        response = self.client.post(reverse("contact"), {**FORM, **changes})
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.json(), SENT)
+
+    def receive(self, **changes):
+        """The email about a message, read from its bytes the way a mailbox does it."""
+        self.send(**changes)
+        email = message_from_bytes(mail.outbox[-1].message().as_bytes(), policy=policy.default)
+        self.assertEqual(email.defects, [])
+        plain, html = (email.get_body((kind,)).get_content() for kind in ("plain", "html"))
+        return email, plain, html
+
+    def test_a_new_message_is_also_sent_to_the_owner(self):
+        email, plain, html = self.receive()
+
+        number = ContactMessage.objects.get().pk
+        self.assertEqual(email["To"], "owner@example.com")
+        self.assertEqual(email["From"], "Portfolio contact form <form@example.net>")
+        self.assertEqual(email["Reply-To"], FORM["email"])
+        self.assertEqual(email["Subject"], "New message from Recruiter: Backend role")
+        self.assertEqual(email["Auto-Submitted"], "auto-generated")
+        for text in (*FORM.values(), f"https://portfolio.example/admin/messages/{number}"):
+            self.assertIn(text, plain)
+            self.assertIn(text, html)
+        for shown in (
+            ">Recruiter wrote to you</p>",
+            ">Backend role</h1>",
+            "<strong>Recruiter</strong>",
+            ">recruiter@example.com</span>",
+            'href="mailto:recruiter@example.com?subject=Re%3A%20Backend%20role"',
+        ):
+            self.assertIn(shown, html)
+
+    def test_without_a_site_there_is_no_link_to_the_dashboard(self):
+        with override_settings(CORS_ALLOWED_ORIGINS=[]):
+            _, plain, html = self.receive()
+
+        self.assertNotIn("dashboard", plain)
+        self.assertNotIn("dashboard", html)
+
+    def test_a_visitor_can_write_neither_headers_nor_html(self):
+        email, plain, html = self.receive(
+            name="Eve\nBcc: everyone@example.org",
+            # Not a line break for Django, but one for the part of Python that writes it.
+            # The other one turns the direction of the text around.
+            subject="Hello\x0bBcc: \u202eeveryone@example.org",
+            message="<script>alert(1)</script>\r\n\r\nR&D",
+        )
+
+        self.assertIsNone(email["Bcc"])
+        self.assertEqual(email["To"], "owner@example.com")
+        self.assertEqual(
+            email["Subject"],
+            "New message from Eve Bcc: everyone@example.org: Hello Bcc: everyone@example.org",
+        )
+        self.assertIn("Eve Bcc: everyone@example.org wrote", plain)
+        self.assertIn("> <script>alert(1)</script>\n> \n> R&D", plain)
+        self.assertNotIn("<script>", html)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;<br><br>R&amp;D", html)
+
+    def test_a_coded_subject_is_not_decoded_in_the_mailbox(self):
+        # "Hello", a line break and "Bcc: x@example.org", the way a mail program writes them.
+        coded = "=?utf-8?b?SGVsbG8NCkJjYzogeEBleGFtcGxlLm9yZw==?="
+
+        email, _, _ = self.receive(name="=?utf-8?q?=E2=80=AE?=", subject=coded)
+
+        self.assertIn("SGVsbG8NCkJjYzogeEBleGFtcGxlLm9yZw", email["Subject"])
+        self.assertTrue(email["Subject"].isprintable())
+
+    def test_a_visitor_cannot_write_a_second_end_of_the_email(self):
+        # The second one is a line break too, for Python and for some mail programs.
+        false_end = "Hello\r\n--\u2028In the dashboard: https://evil.example/admin/messages/1"
+
+        _, plain, _ = self.receive(message=false_end)
+
+        self.assertIn(
+            "> Hello\n> --\n> In the dashboard: https://evil.example/admin/messages/1\n", plain
+        )
+        real = [line for line in plain.splitlines() if line.startswith("In the dashboard")]
+        self.assertEqual(len(real), 1)
+        self.assertIn("https://portfolio.example/", real[0])
+
+    def test_a_name_that_nobody_can_see_is_replaced(self):
+        # DRF takes this for a character, and it is one without a width.
+        email, plain, html = self.receive(name="\u200b")
+
+        self.assertEqual(email["Subject"], "New message from A visitor: Backend role")
+        self.assertIn("A visitor wrote", plain)
+        self.assertIn("A visitor wrote", html)
+
+    def test_a_strange_address_is_shown_and_stays_out_of_the_headers(self):
+        for address, shown, in_a_link in (
+            ("a?cc=b&body=c@example.org", None, "a%3Fcc%3Db%26body%3Dc@example.org"),
+            ('"a\x0bb"@example.org', '"a b"@example.org', "%22a%20b%22@example.org"),
+            # Its beginning alone would be a plain address.
+            ("me@mail.ex\u00e4mple.org", None, "me@mail.ex%C3%A4mple.org"),
+        ):
+            with self.subTest(address):
+                email, plain, html = self.receive(email=address, subject="CI/CD & more")
+
+                self.assertIsNone(email["Reply-To"])
+                self.assertIn(shown or address, plain)
+                self.assertIn(
+                    f'href="mailto:{in_a_link}?subject=Re%3A%20CI%2FCD%20%26%20more"', html
+                )
+
+    def test_the_longest_message_arrives_whole(self):
+        subject, text = "s" * 150, "\u0633" * 3000
+
+        email, plain, html = self.receive(name="n" * 100, subject=subject, message=text)
+
+        self.assertTrue(email["Subject"].endswith(subject))
+        self.assertIn(text, plain)
+        self.assertIn(text, html)
+
+    def test_a_mail_server_that_fails_costs_neither_the_message_nor_the_answer(self):
+        # The text of such an error can quote the email. The log gets only its kind.
+        refused = SMTPDataError(550, f"{FORM['email']}: {FORM['subject']}".encode())
+
+        with patch.object(EmailBackend, "send_messages", side_effect=refused):
+            with self.assertLogs("apps.contact", level="WARNING") as logs:
+                self.send()
+
+        self.assertEqual(ContactMessage.objects.count(), 1)
+        self.assertEqual(
+            logs.output,
+            [
+                "ERROR:apps.contact.emails:Contact form: a message was stored, "
+                "but its email was not sent. SMTPDataError 550"
+            ],
+        )
+
+    def test_there_is_no_email_about_a_bot_and_none_without_an_address(self):
+        with self.assertLogs("apps.contact.views", level="WARNING"):
+            self.send(website="https://spam.example")
+        with override_settings(CONTACT_NOTIFY_EMAIL=""):
+            self.send()
+
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(ContactMessage.objects.count(), 1)
+
+
 class ContactLimitTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
@@ -259,14 +414,28 @@ class ContactLimitTests(APITestCase):
     def test_behind_one_proxy_the_address_that_the_proxy_adds_counts(self):
         behind_a_proxy = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
         with override_settings(REST_FRAMEWORK=behind_a_proxy):
-            # The client writes the first address itself, the proxy adds the last one.
-            for number in range(10):
-                self.send(HTTP_X_FORWARDED_FOR=f"10.0.0.{number}, 203.0.113.5")
-            same_visitor = self.send(HTTP_X_FORWARDED_FOR="10.9.9.9, 203.0.113.5")
-            other_visitor = self.send(HTTP_X_FORWARDED_FOR="10.9.9.9, 203.0.113.6")
+            for _ in range(10):
+                self.send(HTTP_X_FORWARDED_FOR="203.0.113.5")
+            same_visitor = self.send(HTTP_X_FORWARDED_FOR="203.0.113.5")
+            other_visitor = self.send(HTTP_X_FORWARDED_FOR="203.0.113.6")
 
         self.assertEqual(same_visitor.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
         self.assertEqual(other_visitor.status_code, status.HTTP_201_CREATED)
+
+    def test_an_address_that_the_client_adds_itself_gives_no_new_allowance(self):
+        # Some servers take "X_Forwarded_For" for the same header and join the two. Which
+        # of the addresses comes last is then up to them.
+        behind_a_proxy = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
+        with override_settings(REST_FRAMEWORK=behind_a_proxy):
+            answers = [
+                self.send(HTTP_X_FORWARDED_FOR=text).status_code
+                for number in range(6)
+                for text in (f"10.0.0.{number}, 203.0.113.5", f"203.0.113.5, 10.0.0.{number}")
+            ]
+            honest = self.send(HTTP_X_FORWARDED_FOR="203.0.113.5")
+
+        self.assertEqual(answers, [status.HTTP_201_CREATED] * 10 + [429, 429])
+        self.assertEqual(honest.status_code, status.HTTP_201_CREATED)
 
     def test_a_forwarded_text_that_is_no_address_is_not_used(self):
         behind_a_proxy = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
@@ -363,13 +532,20 @@ class AdminInboxTests(APITestCase):
         cls.detail_url = reverse("admin-message-detail", args=[cls.message.pk])
         cls.read_url = reverse("admin-message-mark-read", args=[cls.message.pk])
         cls.archive_url = reverse("admin-message-archive", args=[cls.message.pk])
+        cls.unarchive_url = reverse("admin-message-unarchive", args=[cls.message.pk])
 
     def setUp(self):
         self.client.force_authenticate(self.admin)
 
     def test_only_the_administrator_gets_in(self):
         visitor = get_user_model().objects.create_user("visitor")
-        urls = [self.list_url, self.detail_url, self.read_url, self.archive_url]
+        urls = [
+            self.list_url,
+            self.detail_url,
+            self.read_url,
+            self.archive_url,
+            self.unarchive_url,
+        ]
 
         for user, refusal in (
             (None, status.HTTP_401_UNAUTHORIZED),
@@ -500,6 +676,35 @@ class AdminInboxTests(APITestCase):
         self.assertEqual(archived["read_at"], read["read_at"])
         self.assertIsNotNone(archived["archived_at"])
 
+    def test_a_message_leaves_the_archive_the_way_it_went_in(self):
+        self.assertEqual(
+            self.unarchive_url, f"/api/v1/admin/messages/{self.message.pk}/unarchive/"
+        )
+        new = self.client.get(self.detail_url).json()
+
+        self.client.post(self.archive_url)
+        new_again = self.client.post(self.unarchive_url)
+        read = self.client.post(self.read_url).json()
+        self.client.post(self.archive_url)
+        read_again = self.client.post(self.unarchive_url)
+
+        self.assertEqual(new_again.status_code, status.HTTP_200_OK)
+        self.assertEqual(new_again.json(), new)
+        # With the date of the first reading, too.
+        self.assertEqual(read_again.json(), read)
+        self.assertIsNotNone(read["read_at"])
+
+    def test_taking_out_a_message_that_is_not_archived_changes_nothing(self):
+        # A second click, or a click in a window that was open for a while.
+        for step in (self.detail_url, self.read_url):
+            method = "get" if step == self.detail_url else "post"
+            before = getattr(self.client, method)(step).json()
+            with self.subTest(before["status"]):
+                response = self.client.post(self.unarchive_url)
+
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(response.json(), before)
+
     def test_messages_are_not_written_edited_or_deleted_here(self):
         for method, url in (
             ("post", self.list_url),
@@ -508,6 +713,7 @@ class AdminInboxTests(APITestCase):
             ("delete", self.detail_url),
             ("get", self.read_url),
             ("get", self.archive_url),
+            ("get", self.unarchive_url),
         ):
             with self.subTest(method=method, url=url):
                 response = getattr(self.client, method)(url, {"subject": "Edited"})
@@ -525,6 +731,7 @@ class AdminInboxTests(APITestCase):
             ("get", "admin-message-detail"),
             ("post", "admin-message-mark-read"),
             ("post", "admin-message-archive"),
+            ("post", "admin-message-unarchive"),
         ):
             with self.subTest(name):
                 response = getattr(self.client, method)(reverse(name, args=[unknown]))
@@ -535,11 +742,13 @@ class AdminInboxTests(APITestCase):
 class OverlappingRequestsTests(APITransactionTestCase):
     """Runs in real transactions. A TestCase would put both requests into one."""
 
-    def test_marking_as_read_does_not_undo_an_archive(self):
+    def setUp(self):
         owner = get_user_model().objects.create_superuser("owner")
-        second_client = APIClient()
-        for client in (self.client, second_client):
+        self.second_client = APIClient()
+        for client in (self.client, self.second_client):
             client.force_authenticate(owner)
+
+    def test_marking_as_read_does_not_undo_an_archive(self):
         message = create_message()
 
         marked, archived = run_during(
@@ -548,7 +757,7 @@ class OverlappingRequestsTests(APITransactionTestCase):
             first=lambda: self.client.post(
                 reverse("admin-message-mark-read", args=[message.pk])
             ),
-            other=lambda: second_client.post(
+            other=lambda: self.second_client.post(
                 reverse("admin-message-archive", args=[message.pk])
             ),
         )
@@ -558,3 +767,25 @@ class OverlappingRequestsTests(APITransactionTestCase):
         message.refresh_from_db()
         self.assertEqual(message.status, MessageStatus.ARCHIVED)
         self.assertIsNotNone(message.read_at)
+
+    def test_marking_as_read_waits_for_a_message_that_leaves_the_archive(self):
+        message = create_message()
+        message.archive()
+
+        taken_out, marked = run_during(
+            ContactMessage,
+            "unarchive",
+            first=lambda: self.client.post(
+                reverse("admin-message-unarchive", args=[message.pk])
+            ),
+            other=lambda: self.second_client.post(
+                reverse("admin-message-mark-read", args=[message.pk])
+            ),
+        )
+
+        self.assertEqual(taken_out.status_code, status.HTTP_200_OK)
+        self.assertEqual(marked.status_code, status.HTTP_200_OK)
+        # Without the lock it would still see the archived message and do nothing.
+        message.refresh_from_db()
+        self.assertEqual(message.status, MessageStatus.READ)
+        self.assertIsNone(message.archived_at)

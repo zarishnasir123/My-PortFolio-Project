@@ -64,11 +64,11 @@ class ProjectSlugTests(TestCase):
         self.assertEqual(Project.objects.get().slug, "trackpulse")
 
     def test_a_taken_or_reserved_slug_gets_a_number(self):
-        titles = ["BugNova", "BugNova", "BugNova!", "Featured"]
+        titles = ["BugNova", "BugNova", "BugNova!", "Featured", "New"]
 
         slugs = [Project.objects.create(title=title).slug for title in titles]
 
-        self.assertEqual(slugs, ["bugnova", "bugnova-2", "bugnova-3", "featured-2"])
+        self.assertEqual(slugs, ["bugnova", "bugnova-2", "bugnova-3", "featured-2", "new-2"])
 
     def test_clearing_the_slug_rebuilds_it_from_the_title(self):
         project = Project.objects.create(title="TrackPulse", slug="trakpuls")
@@ -83,8 +83,9 @@ class ProjectSlugTests(TestCase):
         self.assertEqual(Project.objects.create(title="پورٹ فولیو").slug, "project")
 
     def test_a_reserved_slug_cannot_be_typed_in(self):
-        with self.assertRaisesMessage(ValidationError, "is reserved"):
-            Project(title="Any title", slug="featured").full_clean()
+        for slug in ("featured", "new"):
+            with self.subTest(slug), self.assertRaisesMessage(ValidationError, "is reserved"):
+                Project(title="Any title", slug=slug).full_clean()
 
 
 class ProjectStateTests(TestCase):
