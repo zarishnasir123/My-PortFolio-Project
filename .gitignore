@@ -1,0 +1,10 @@
+# Editor settings
+.vscode/
+.idea/
+
+# Working notes and the sources of the 3D scene. They stay on the owner's computer.
+/notes/
+
+# System files
+.DS_Store
+Thumbs.db
