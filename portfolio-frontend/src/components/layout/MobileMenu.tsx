@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef } from "react";
 
 import { Close, Menu } from "@/components/ui/icons";
+import SmartLink from "@/components/ui/SmartLink";
 import { SECTIONS, sectionHref } from "@/content/navigation";
 
 import styles from "./MobileMenu.module.css";
@@ -52,12 +53,12 @@ export default function MobileMenu({ github, linkedin }: MobileMenuProps) {
         <ul className={styles.elsewhere}>
           {github && (
             <li>
-              <a href={github}>GitHub</a>
+              <SmartLink href={github}>GitHub</SmartLink>
             </li>
           )}
           {linkedin && (
             <li>
-              <a href={linkedin}>LinkedIn</a>
+              <SmartLink href={linkedin}>LinkedIn</SmartLink>
             </li>
           )}
         </ul>

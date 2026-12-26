@@ -147,7 +147,9 @@ export function deskMaterial(
         // The pictures of the light show 5.2 by 1.3 units of the desk.
         vec2 at = vec2(vPlace.x / 5.2 + 0.5, (vPlace.z - 0.04) / 1.3);
         float things = mix(uThings.x, uThings.y, smoothstep(-0.25, 0.25, vPlace.x));
-        things = mix(things, uThings.z, smoothstep(1.08, 1.26, vPlace.x));
+        // The notebook begins right in front of the lamp, so the line between the two is bent.
+        float edge = mix(1.15, 1.02, smoothstep(0.38, 0.5, vPlace.z));
+        things = mix(things, uThings.z, smoothstep(edge, edge + 0.16, vPlace.x));
         vec3 light = mix(texture2D(uLightEmpty, at).rgb, texture2D(uLight, at).rgb, things);
         light *= 2.0 * light;
 

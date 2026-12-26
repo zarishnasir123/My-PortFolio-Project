@@ -42,14 +42,6 @@ export function createWorkflow(pack: AssetPack, laptop: Laptop): Actor {
     scenery: "Workflow",
     wave: 0.6,
     length: 12.5,
-    steps: [
-      [0.4, 2.4],
-      [2.4, 2.4],
-      [2.4, 2.9],
-      [2.9, 4.3],
-      [4.9, 6.3],
-      [6.4, 11.2],
-    ],
     actors: [bug, gate, rocket, ...signs],
     play(now) {
       // The bug walks over the line between two stations and waits on each one.
@@ -74,7 +66,8 @@ export function createWorkflow(pack: AssetPack, laptop: Laptop): Actor {
 
       const flight = clamp((now - 9.5) / 1.9, 0, 1);
       const shake = smooth(now, 8.9, 9.5) * (1 - flight);
-      rocket.position.y = pad + flight ** 2.4 * 0.62;
+      // Once it is out of sight, the next one grows on the pad.
+      rocket.position.y = pad + (flight < 1 ? flight ** 2.4 * 0.62 : 0);
       rocket.rotation.z = Math.sin(now * 60) * 0.02 * shake;
       grow(rocket, flight < 1 ? 1 - smooth(flight, 0.8, 1) : land(now, 11.7, 12.4));
     },

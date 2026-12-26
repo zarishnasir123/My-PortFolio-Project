@@ -5,8 +5,10 @@ import {
   NoColorSpace,
   SRGBColorSpace,
   Texture,
+  type BufferGeometry,
   type Material,
   type Mesh,
+  type MeshBasicMaterial,
   type Object3D,
 } from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
@@ -26,6 +28,8 @@ import {
  */
 const STORY = "/story/v3";
 const AVATAR = "/avatar/avatar-v3.glb";
+/** What the name of a picture for phones ends with. It has half the size. */
+const SMALL = "-small";
 
 /** A box from its lowest corner to its highest. */
 export type Box = readonly [low: readonly number[], high: readonly number[]];
@@ -46,19 +50,25 @@ export interface DeskAssets extends AssetPack {
   screen: Box;
 }
 
+export interface InsideAssets extends AssetPack {
+  /** The print on her hoodie. */
+  print: Texture;
+}
+
 /** Everything for the first picture: the desk, the laptop and her. */
 export async function loadDesk(signal: AbortSignal, small: boolean): Promise<DeskAssets> {
   const light = createLight();
-  const get = (name: string, isColour = true) => loadPicture(name, isColour, small, signal);
+  const size = small ? SMALL : "";
 
   const [model, avatar, laptop, things, wood, onDesk, onEmptyDesk] = await Promise.all([
     loadModel(`${STORY}/desk.glb`, signal),
     loadModel(AVATAR, signal),
-    get("laptop"),
-    get("things"),
-    get("wood"),
-    get("light", false),
-    get("light-empty", false),
+    loadPicture(`laptop${size}`, signal),
+    loadPicture(`things${size}`, signal),
+    // It is a small one already.
+    loadPicture("wood", signal),
+    loadPicture(`light${size}`, signal, false),
+    loadPicture(`light-empty${size}`, signal, false),
   ]);
   wood.wrapS = MirroredRepeatWrapping;
   wood.wrapT = MirroredRepeatWrapping;
@@ -72,21 +82,27 @@ export async function loadDesk(signal: AbortSignal, small: boolean): Promise<Des
 
   return {
     ...pack,
-    textures: [...pack.textures, ...Object.values(pictures)],
+    textures: [...pack.textures, ...Object.values(pictures), ...picturesOf(avatar.scene)],
     light,
     avatar,
     screen: model.asset.extras?.screen as Box,
   };
 }
 
-/** What comes later: the small worlds of the projects, and the inside of the laptop. */
-export async function loadInside(signal: AbortSignal, small: boolean): Promise<AssetPack> {
+/**
+ * What comes later: the small worlds of the projects, the inside of the laptop, and the print
+ * on her hoodie, because in the first picture the laptop stands in front of it.
+ */
+export async function loadInside(signal: AbortSignal, small: boolean): Promise<InsideAssets> {
   const names = ["worlds-1", "worlds-2", "inside"];
-  const [model, ...pictures] = await Promise.all([
+  const size = small ? SMALL : "";
+  const [model, print, ...pictures] = await Promise.all([
     loadModel(`${STORY}/inside.glb`, signal),
-    ...names.map((name) => loadPicture(name, true, small, signal)),
+    loadPicture(`print${size}`, signal),
+    ...names.map((name) => loadPicture(`${name}${size}`, signal)),
   ]);
-  return dress(model, Object.fromEntries(names.map((name, index) => [name, pictures[index]])));
+  const pack = dress(model, Object.fromEntries(names.map((name, index) => [name, pictures[index]])));
+  return { ...pack, print, textures: [print, ...pack.textures] };
 }
 
 /** Gives every part of a file its material. The file only says how each one is called. */
@@ -124,22 +140,23 @@ async function loadModel(address: string, signal: AbortSignal): Promise<GLTF> {
   return new GLTFLoader().parseAsync(await response.arrayBuffer(), "");
 }
 
+/** The pictures that a file has brought along itself. */
+function picturesOf(scene: Object3D): Texture[] {
+  const found = new Set<Texture>();
+  scene.traverse((object) => {
+    const mesh = object as Mesh<BufferGeometry, MeshBasicMaterial>;
+    if (mesh.isMesh && mesh.material.map) found.add(mesh.material.map);
+  });
+  return [...found];
+}
+
 /** A picture that the browser unpacks next to the page, so that nothing stops meanwhile. */
-async function loadPicture(
-  name: string,
-  isColour: boolean,
-  small: boolean,
-  signal: AbortSignal,
-): Promise<Texture> {
+async function loadPicture(name: string, signal: AbortSignal, isColour = true): Promise<Texture> {
   const response = await get(`${STORY}/${name}.webp`, signal);
-  const blob = await response.blob();
-  const options: ImageBitmapOptions = { premultiplyAlpha: "none", colorSpaceConversion: "none" };
-  let bitmap = await createImageBitmap(blob, options);
-  if (small && bitmap.width > 1024) {
-    const large = bitmap;
-    bitmap = await createImageBitmap(large, { resizeWidth: large.width / 2, resizeQuality: "high" });
-    large.close();
-  }
+  const bitmap = await createImageBitmap(await response.blob(), {
+    premultiplyAlpha: "none",
+    colorSpaceConversion: "none",
+  });
 
   const texture = new Texture(bitmap);
   texture.name = name;

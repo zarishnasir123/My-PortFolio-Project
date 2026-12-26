@@ -11,6 +11,7 @@ import {
 } from "three";
 
 import { Attention } from "@/components/avatar/attention";
+import { Company, type Offset } from "@/components/avatar/company";
 import {
   AvatarMotion,
   gazeTowards,
@@ -19,12 +20,14 @@ import {
   type Gaze,
   type Pose,
 } from "@/components/avatar/motion";
-import { smooth } from "@/lib/animation/math";
+import { mix, smooth } from "@/lib/animation/math";
 import type { StoryEngine } from "@/lib/story/engine";
 import { DESK_TOP } from "@/lib/story/script";
+import { catAnswer } from "@/lib/story/signals";
 
 import { isThere, type Actor } from "./actor";
 import type { DeskAssets } from "./assets";
+import { createPrint, PRINT_FRAGMENT, PRINT_VERTEX, type PrintUniforms } from "./hoodie";
 import { inPixels, type View } from "./pointCamera";
 
 /** The distance from her face to the glass that the cursor moves on, in units of the scene. */
@@ -43,14 +46,24 @@ const TURN_SHARE = 0.65;
  */
 const HEM = { from: DESK_TOP + 0.07, stretch: 1.4, until: DESK_TOP - 0.1 };
 
-/** She sits at the desk, looks at the cursor, blinks, breathes and smiles. */
+/**
+ * She sits at the desk, looks at the cursor, blinks, breathes and smiles. In the first picture
+ * her eyes never leave the cursor. Later, beside the texts, she has a life of her own.
+ */
 export class Character implements Actor {
   readonly object = new Group();
+  /** The print on her hoodie, see hoodie.ts. */
+  readonly print: PrintUniforms = createPrint();
+  /** Where in the window the cursor is, or whatever else she can see there. */
+  cursor: { x: number; y: number } | null = null;
 
   /** How much of her has gone, and the colour of the page that she fades into. */
   private readonly gone: IUniform<number> = { value: 0 };
   private readonly paper: IUniform<Color> = { value: readPaper() };
   private readonly attention = new Attention();
+  private readonly company = new Company();
+  /** Whether she sits beside a text now, and not in the first picture. */
+  private isBeside = false;
   private readonly motion: AvatarMotion;
   private readonly parts: Parts;
   private nextBlink = 2;
@@ -60,15 +73,23 @@ export class Character implements Actor {
     this.parts = findParts(avatar.scene);
     avatar.scene.traverse((object) => {
       const mesh = object as Mesh;
-      if (mesh.isMesh) {
-        prepareMaterial(mesh.material as MeshBasicMaterial, { uGone: this.gone, uPaper: this.paper });
-      }
+      if (!mesh.isMesh) return;
+      const print = mesh.name === "Torso" ? this.print : null;
+      prepareMaterial(mesh.material as MeshBasicMaterial, { uGone: this.gone, uPaper: this.paper }, print);
     });
     this.object.add(avatar.scene);
   }
 
   start(): () => void {
-    return this.attention.start();
+    const ends = [
+      this.attention.start(),
+      catAnswer.subscribe(() => {
+        const answer = catAnswer.get();
+        if (answer?.status === 200) this.company.enjoy();
+        else if (answer) this.company.read();
+      }),
+    ];
+    return () => ends.forEach((end) => end());
   }
 
   update(story: StoryEngine, view: View): void {
@@ -80,27 +101,44 @@ export class Character implements Actor {
     if (!isThere(this.object, seated)) return;
     this.gone.value = 1 - seated;
 
-    this.object.position.y = Math.sin(story.time * 1.5) * 0.0022;
+    this.object.position.y = story.value((cue) => cue.raised) + Math.sin(story.time * 1.5) * 0.0022;
     const { x, z } = view.camera.position;
     const toCamera = MathUtils.radToDeg(Math.atan2(x, z));
     this.object.rotation.y = MathUtils.degToRad(toCamera * TURN_SHARE);
     this.object.updateMatrixWorld();
 
-    const { gaze, onFace } = this.look(view, toCamera * (1 - TURN_SHARE));
-    this.motion.setSmile(onFace);
-    if (story.time > this.nextBlink) {
+    const aside = toCamera * (1 - TURN_SHARE);
+    const { gaze, onFace, away } = this.look(view, aside);
+
+    // In the first picture that is all. Beside a text she mostly looks at the visitor.
+    const home = story.inBeat("home");
+    const isBeside = home < 0.4 && seated > 0.4;
+    if (isBeside && !this.isBeside) this.company.welcome();
+    this.isBeside = isBeside;
+    const own = this.company.step(story.step, away, { yaw: gaze.yaw - aside, pitch: gaze.pitch });
+
+    this.motion.setSmile(onFace || (isBeside && own.smile));
+    if (story.time > this.nextBlink || (isBeside && own.blink)) {
       this.motion.startBlink();
       this.nextBlink = story.time + nextBlinkDelay();
     }
-    this.motion.step(story.step, gaze);
+    this.motion.step(
+      story.step,
+      { yaw: mix(own.gaze.yaw + aside, gaze.yaw, home), pitch: mix(own.gaze.pitch, gaze.pitch, home) },
+      { yaw: own.posture.yaw * (1 - home), pitch: own.posture.pitch * (1 - home) },
+    );
     applyPose(this.parts, this.motion.pose);
   }
 
-  /** Where to look, and whether the cursor is on her face. The camera is "aside" degrees away. */
-  private look(view: View, aside: number): { gaze: Gaze; onFace: boolean } {
+  /**
+   * The gaze that meets the cursor, whether that is on her face, and how far away from her eyes
+   * it is. The camera is "aside" degrees away.
+   */
+  private look(view: View, aside: number): { gaze: Gaze; onFace: boolean; away: Offset | null } {
     const target = this.attention.at(performance.now());
-    if (target === null) return { gaze: { yaw: aside, pitch: 0 }, onFace: false };
-    if ("gaze" in target) return { gaze: target.gaze, onFace: false };
+    this.cursor = target && "x" in target ? target : null;
+    if (target === null) return { gaze: { yaw: aside, pitch: 0 }, onFace: false, away: null };
+    if ("gaze" in target) return { gaze: target.gaze, onFace: false, away: null };
 
     const { eyes, head } = this.parts;
     face.set(0, 0, 0);
@@ -117,6 +155,7 @@ export class Character implements Actor {
     return {
       gaze: { yaw: yaw + aside, pitch },
       onFace: Math.abs(dx) < unit * SMILE_AREA.x && Math.abs(dy) < unit * SMILE_AREA.y,
+      away: { x: dx / unit, y: dy / unit },
     };
   }
 }
@@ -176,8 +215,13 @@ function readPaper(): Color {
 /**
  * Even light is painted into her textures. Here the lamp shines on her from the side, so she
  * gets warmer there and darker on the other side. When she leaves, she fades into the page.
+ * Only her hoodie has a print.
  */
-function prepareMaterial(material: MeshBasicMaterial, uniforms: Record<string, IUniform>): void {
+function prepareMaterial(
+  material: MeshBasicMaterial,
+  uniforms: Record<string, IUniform>,
+  print: PrintUniforms | null,
+): void {
   // The outline of the hair is cut out of its texture, pixel by pixel. This smooths the
   // steps along the cut.
   if (material.alphaTest > 0) material.alphaToCoverage = true;
@@ -186,18 +230,32 @@ function prepareMaterial(material: MeshBasicMaterial, uniforms: Record<string, I
   material.forceSinglePass = true;
   if (material.map) material.map.anisotropy = 4;
   if (material.transparent) material.defines = { ...material.defines, SHADE: "" };
+  if (print) material.defines = { ...material.defines, PRINT: "" };
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, {
+    Object.assign(shader.uniforms, uniforms, print, {
       uHem: { value: new Vector3(HEM.from, HEM.stretch, HEM.until) },
     });
     shader.vertexShader = shader.vertexShader
-      .replace("void main() {", "uniform vec3 uHem;\nvarying vec3 vPlace;\nvoid main() {")
+      .replace(
+        "void main() {",
+        /* glsl */ `
+          uniform vec3 uHem;
+          varying vec3 vPlace;
+          #ifdef PRINT
+            varying vec2 vPrint;
+          #endif
+          void main() {
+        `,
+      )
       .replace(
         "#include <project_vertex>",
         /* glsl */ `
           vPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;
-          vPlace.y -= max(0.0, uHem.x - vPlace.y) * uHem.y;
+          vPlace.y -= max(0.0, uHem.x - transformed.y) * uHem.y;
+          #ifdef PRINT
+            ${PRINT_VERTEX}
+          #endif
           vec4 mvPosition = viewMatrix * vec4(vPlace, 1.0);
           gl_Position = projectionMatrix * mvPosition;
         `,
@@ -210,6 +268,9 @@ function prepareMaterial(material: MeshBasicMaterial, uniforms: Record<string, I
           uniform vec3 uPaper;
           uniform vec3 uHem;
           varying vec3 vPlace;
+          #ifdef PRINT
+            ${PRINT_FRAGMENT}
+          #endif
           void main() {
             // What is below the desk cannot be seen, wherever the camera is.
             if (vPlace.y < uHem.z) discard;
@@ -221,6 +282,9 @@ function prepareMaterial(material: MeshBasicMaterial, uniforms: Record<string, I
         /* glsl */ `
           #ifdef USE_MAP
             diffuseColor *= texture2D(map, vMapUv, -0.6);
+          #endif
+          #ifdef PRINT
+            diffuseColor.rgb = printed(diffuseColor.rgb);
           #endif
         `,
       )

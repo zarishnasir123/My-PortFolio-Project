@@ -28,5 +28,7 @@ export async function savePhoto(_: FormState, data: FormData): Promise<FormState
 }
 
 export async function deletePhoto(): Promise<FormState> {
-  return change("The photo is gone.", () => adminRequest("profile/photo/", { method: "DELETE" }));
+  return change("Deleted.", () =>
+    adminRequest("profile/photo/", { method: "DELETE" }),
+  );
 }

@@ -66,10 +66,3 @@ export function scrollFor(rests: readonly Rest[], stop: number): number {
 export function presence(place: number, stop: number, reach = 1): number {
   return 1 - smooth(Math.abs(place - stop), 0, reach);
 }
-
-/** A number that every stop has its own value for, at any place between them. */
-export function valueAt(values: readonly number[], place: number): number {
-  const stop = clamp(Math.floor(place), 0, values.length - 1);
-  const next = Math.min(stop + 1, values.length - 1);
-  return mix(values[stop], values[next], clamp(place - stop, 0, 1));
-}

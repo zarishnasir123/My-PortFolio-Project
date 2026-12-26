@@ -5,7 +5,7 @@ import styles from "./Panel.module.css";
 export interface PanelProps {
   title?: string;
   text?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 /** One part of a page of the dashboard. */

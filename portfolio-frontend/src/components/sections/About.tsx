@@ -2,8 +2,10 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 
 import { Beat, BeatStep, Scene } from "@/components/story/Beat";
+import HoodieCat from "@/components/story/HoodieCat";
 import ScrollText from "@/components/ui/ScrollText";
 import SectionHeading from "@/components/ui/SectionHeading";
+import SmartLink from "@/components/ui/SmartLink";
 import { nameList, yearRange } from "@/lib/format";
 import type { Education, Profile, SkillGroup } from "@/types/api";
 
@@ -44,6 +46,7 @@ export default function About({ profile, education, skillGroups }: AboutProps) {
             <ScrollText className={styles.introduction}>{introduction}</ScrollText>
           </BeatStep>
         )}
+        <HoodieCat />
       </Scene>
     </Beat>
   );
@@ -71,8 +74,8 @@ function Facts({ profile, education, skillGroups }: AboutProps) {
         {profile.location && <Fact name="Location">{profile.location}</Fact>}
         {(profile.github_url || profile.linkedin_url) && (
           <Fact name="Elsewhere">
-            {profile.github_url && <a href={profile.github_url}>GitHub</a>}
-            {profile.linkedin_url && <a href={profile.linkedin_url}>LinkedIn</a>}
+            {profile.github_url && <SmartLink href={profile.github_url}>GitHub</SmartLink>}
+            {profile.linkedin_url && <SmartLink href={profile.linkedin_url}>LinkedIn</SmartLink>}
           </Fact>
         )}
       </dl>

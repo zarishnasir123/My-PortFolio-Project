@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ButtonLink } from "@/components/ui/Button";
-import { archive, markRead } from "@/lib/admin/actions/messages";
+import { archive, markRead, unarchive } from "@/lib/admin/actions/messages";
 import { dateAndTime } from "@/lib/format";
 import type { AdminMessage } from "@/types/admin";
 
@@ -13,6 +13,7 @@ import StatusBadge from "./StatusBadge";
 /** One whole message, and what can be done with it. */
 export default function MessageSheet({ message }: { message: AdminMessage }) {
   const { id, name, email, subject, message: text, status, created_at } = message;
+  const isArchived = status === "ARCHIVED";
   // Everything can be in an address, also the signs that end one in a link.
   const reply = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`Re: ${subject}`)}`;
 
@@ -20,7 +21,8 @@ export default function MessageSheet({ message }: { message: AdminMessage }) {
     <Panel title={subject}>
       <dl className={styles.facts}>
         <Fact name="From">
-          {name}, {email}
+          {/* Apart, because a sign in the name could turn the address around. */}
+          <bdi>{name}</bdi>, <bdi>{email}</bdi>
         </Fact>
         <Fact name="Sent">
           <time dateTime={created_at}>{dateAndTime(created_at)}</time>
@@ -29,15 +31,26 @@ export default function MessageSheet({ message }: { message: AdminMessage }) {
           <StatusBadge status={status} />
         </Fact>
       </dl>
-      <p className={styles.text}>{text}</p>
+      <p className={styles.text} dir="auto">
+        {text}
+      </p>
       <div className={styles.actions}>
-        <ButtonLink href={reply}>Answer by email</ButtonLink>
-        {status === "NEW" && (
-          <ActionButton label="Mark as read" pending="One moment…" action={markRead.bind(null, id)} />
-        )}
-        {status !== "ARCHIVED" && (
-          <ActionButton label="Archive" pending="One moment…" action={archive.bind(null, id)} />
-        )}
+        {/* A mailbox in the browser gets a tab of its own, so that the dashboard stays open. */}
+        <ButtonLink href={reply} target="_blank">
+          Answer by email
+        </ButtonLink>
+        <ActionButton
+          label="Mark as read"
+          pending="One moment…"
+          action={markRead.bind(null, id)}
+          isDone={status !== "NEW"}
+        />
+        {/* One button for both ways, so that its answer and the focus stay after a click. */}
+        <ActionButton
+          label={isArchived ? "Unarchive" : "Archive"}
+          pending="One moment…"
+          action={(isArchived ? unarchive : archive).bind(null, id)}
+        />
       </div>
     </Panel>
   );

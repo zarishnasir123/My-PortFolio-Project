@@ -3,7 +3,6 @@ import { Group, Vector3, type IUniform, type Mesh, type Object3D } from "three";
 import { clamp, smooth } from "@/lib/animation/math";
 import type { StoryEngine } from "@/lib/story/engine";
 import { DESK_TOP, type WorldId } from "@/lib/story/script";
-import { runningRequest } from "@/lib/story/signals";
 
 import { grow, isThere, type Actor } from "./actor";
 import type { AssetPack } from "./assets";
@@ -25,11 +24,6 @@ export interface WorldPlan {
   wave?: number;
   /** How long its story takes, in seconds. After that it starts anew. */
   length: number;
-  /**
-   * From when to when each step of the request takes. When a visitor presses the button of
-   * the project, the world shows step after step instead of its loop.
-   */
-  steps: readonly (readonly [from: number, to: number])[];
   /** What moves. */
   actors: Object3D[];
   /** Puts everything that moves where it is at this moment of its story. */
@@ -38,7 +32,7 @@ export interface WorldPlan {
 
 /** One of the small worlds on the keyboard. It grows out of it when its project is on. */
 export function createWorld(pack: AssetPack, laptop: Laptop, plan: WorldPlan): Actor {
-  const { id, wave = 0, length, steps, play } = plan;
+  const { id, wave = 0, length, play } = plan;
   const amount: IUniform<number> = { value: 0 };
   const plate = onLaptop(pack.part(plan.plate));
   const scenery = onLaptop(pack.part(plan.scenery));
@@ -58,7 +52,6 @@ export function createWorld(pack: AssetPack, laptop: Laptop, plan: WorldPlan): A
   laptop.keyboard.add(world);
 
   let now = 0;
-  let step = -1;
 
   return {
     object: [],
@@ -77,16 +70,7 @@ export function createWorld(pack: AssetPack, laptop: Laptop, plan: WorldPlan): A
       amount.value = smooth(isHere, 0.25, 1);
       grow(actors, smooth(isHere, 0.7, 1));
 
-      const running = runningRequest.get();
-      if (running && running.project === story.cue?.subject) {
-        const [from, to] = steps[Math.min(running.step, steps.length - 1)];
-        if (running.step !== step) now = from;
-        step = running.step;
-        now = Math.min(to, now + story.step);
-      } else {
-        step = -1;
-        now = (now + story.step) % length;
-      }
+      now = (now + story.step) % length;
       play(now, story);
     },
   };

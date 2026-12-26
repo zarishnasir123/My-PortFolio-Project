@@ -266,6 +266,9 @@ function createKeys(pack: AssetPack, laptop: Laptop, light: StageLight) {
     object.add(key, letters);
 
     const shadow = new SoftShadow(light, 0.1, 0.1, 0.035);
+    // The laptop is on the stage already, so they stay hidden until the story gets to them.
+    object.visible = false;
+    shadow.object.visible = false;
     laptop.keyboard.add(object, shadow.object);
     return {
       object,

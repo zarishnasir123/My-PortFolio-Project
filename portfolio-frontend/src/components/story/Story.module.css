@@ -18,12 +18,12 @@
   pointer-events: none;
 }
 
+/* Before the first picture, and while the browser has taken the graphics memory away. */
+.story:not([data-live]) .stage {
+  clip-path: inset(50%);
+}
+
 .canvas {
   position: absolute;
   inset: 0;
-  visibility: hidden;
-}
-
-.story[data-live] .canvas {
-  visibility: visible;
 }

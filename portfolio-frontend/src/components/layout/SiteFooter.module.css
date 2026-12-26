@@ -2,7 +2,7 @@
   position: relative;
   /* It covers the desk of the story, which stays in the window. */
   z-index: 2;
-  padding: clamp(4rem, 9vw, 8rem) var(--gutter) 2.25rem;
+  padding: clamp(4rem, 9vw, 8rem) var(--gutter) 1.5rem;
   background: var(--desk);
   color: var(--desk-ink);
 }
@@ -49,16 +49,36 @@
 .note {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 2.5rem;
+  gap: 0.5rem 1rem;
   margin-top: clamp(3rem, 7vw, 6rem);
-  padding-top: 1.5rem;
+  padding-top: 1rem;
   border-top: 1px solid color-mix(in srgb, currentColor 24%, transparent);
   color: color-mix(in srgb, currentColor 80%, transparent);
   font-size: 0.9375rem;
-  text-wrap: pretty;
 }
 
-.note a {
-  text-underline-offset: 0.25em;
+.icons {
+  display: flex;
+  /* The last icon ends where the line above it ends. */
+  margin-right: -0.6875rem;
+}
+
+/* 44 pixels to press, 22 to see. White, because the rules for the two logos do not allow the cream of the texts. */
+.icons a {
+  display: block;
+  padding: 0.6875rem;
+  border-radius: 999px;
+  color: #fff;
+  transition: background-color 160ms;
+}
+
+.icons a:hover {
+  background: var(--line);
+}
+
+.icons svg {
+  width: 1.375rem;
+  height: 1.375rem;
 }

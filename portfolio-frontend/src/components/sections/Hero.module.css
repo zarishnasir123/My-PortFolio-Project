@@ -26,6 +26,8 @@
   position: absolute;
   inset: 0;
   z-index: 0;
+  /* A word that goes out of the window must not make the page wider. */
+  overflow-x: clip;
 }
 
 .words {

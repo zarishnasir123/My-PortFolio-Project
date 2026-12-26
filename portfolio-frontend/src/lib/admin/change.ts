@@ -1,6 +1,6 @@
 import "server-only";
 
-import { updateTag } from "next/cache";
+import { revalidateTag, updateTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 
@@ -61,4 +61,13 @@ export function refreshPublicSite(): void {
       paths.map((path) => fetch(new URL(path, SITE_URL), { cache: "no-store", signal: AbortSignal.timeout(20_000) })),
     );
   });
+}
+
+/**
+ * The same without a hurry: the next visitor still gets the old pages, and the new ones are
+ * made meanwhile. For the moment when Django is away. refreshPublicSite() also makes the page
+ * of the dashboard anew, and an error page would take the place of the form and its texts.
+ */
+export function refreshPublicSiteLater(): void {
+  revalidateTag(PUBLIC_CONTENT, "max");
 }

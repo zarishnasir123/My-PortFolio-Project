@@ -88,6 +88,15 @@ test("the eyes lead and the head follows", () => {
   assert.ok(motion.pose.eyeYaw < early.eyeYaw + DEFAULT_RANGE.eyeYaw / 2);
 });
 
+test("a posture turns only her head, and her eyes stay with the visitor", () => {
+  const motion = new AvatarMotion();
+  const posture = { yaw: 4, pitch: -2 };
+  for (let frame = 0; frame < 180; frame += 1) motion.step(1 / 60, STRAIGHT_AHEAD, posture);
+  const { headYaw, eyeYaw, headPitch, eyePitch } = motion.pose;
+  assert.ok(headYaw > 3 && headPitch < -1.5);
+  assert.ok(Math.abs(headYaw + eyeYaw) < 0.3 && Math.abs(headPitch + eyePitch) < 0.3);
+});
+
 test("it reports when it is still, so that the drawing can stop", () => {
   const motion = new AvatarMotion();
   assert.equal(motion.step(1 / 60, STRAIGHT_AHEAD), false);

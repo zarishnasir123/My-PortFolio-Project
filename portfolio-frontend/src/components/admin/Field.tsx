@@ -101,6 +101,12 @@ export function CheckField({ name, label, hint, ...input }: ComponentProps<"inpu
   );
 }
 
+/** What Django says about fields that are not drawn here. */
+export function FieldError({ name }: Pick<Shared, "name">) {
+  const error = useContext(FieldErrors)[name];
+  return error && <p className={styles.error}>{error}</p>;
+}
+
 /** Two or more short fields next to each other, where there is room for it. */
 export function FieldRow({ children }: { children: ReactNode }) {
   return <div className={styles.row}>{children}</div>;

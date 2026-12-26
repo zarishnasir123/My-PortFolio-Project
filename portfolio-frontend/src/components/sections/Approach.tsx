@@ -14,7 +14,7 @@ export default function Approach() {
       pace={0.45}
       className={styles.approach}
     >
-      <Scene side="right" className={styles.scene}>
+      <Scene side="right">
         <SectionHeading
           id="approach-title"
           label="How I build software"

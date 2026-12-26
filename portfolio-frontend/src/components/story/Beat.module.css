@@ -1,6 +1,11 @@
+/* A link to it gives it the focus, so that the Tab key goes on from here. Nobody can press it. */
+.beat:focus-visible {
+  outline: 0;
+}
+
 /*
- * All rules here are for the time while the story plays. Without it, the sections have
- * their own stylesheets.
+ * All the other rules here are for the time while the story plays. Without it, the sections
+ * have their own stylesheets.
  */
 :global(:root[data-story]) .beat {
   --title: clamp(2rem, 3.7vw, 4.25rem);
@@ -19,6 +24,8 @@
   height: 100svh;
   padding: 0 var(--gutter) max(1.25rem, 3svh);
   overflow: clip;
+  /* The browser lays out what is in it when it comes near, so the first picture is there sooner. */
+  content-visibility: auto;
 }
 
 /* A scene without a heading of its own holds all of its steps at one place. */
@@ -76,7 +83,21 @@
   :global(:root[data-story]) .scene[data-side] > * + * {
     padding-top: 0;
     border: 0;
-    background: var(--paper);
+    background: none;
+  }
+
+  /* The paper under the steps belongs to their heading, so that it comes and goes with it. */
+  :global(:root[data-story]) .scene[data-side] > :first-child {
+    position: relative;
+    background: none;
+  }
+
+  :global(:root[data-story]) .scene[data-side] > :first-child::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -100svh;
+    z-index: -1;
+    background: linear-gradient(transparent, var(--paper) var(--fade));
   }
 }
 

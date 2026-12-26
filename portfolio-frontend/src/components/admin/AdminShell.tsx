@@ -1,7 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 
 import LogoMark from "@/components/ui/LogoMark";
-import { logOut } from "@/lib/admin/actions/session";
 import { adminRequest } from "@/lib/admin/api";
 import type { AdminMessageRow } from "@/types/admin";
 import type { Page } from "@/types/api";
@@ -36,7 +35,8 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           <a href="/" target="_blank">
             View site
           </a>
-          <form action={logOut}>
+          {/* No action: the browser has to load a whole new page, see logout/route.ts. */}
+          <form action="/admin/logout" method="post">
             <button type="submit">Log out</button>
           </form>
         </div>

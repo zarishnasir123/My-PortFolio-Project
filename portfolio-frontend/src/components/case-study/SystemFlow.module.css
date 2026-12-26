@@ -1,0 +1,175 @@
+.flow {
+  /* The height of a row, and the column with the names. The longest one has 15 letters. */
+  --row: 2.75rem;
+  --names: 7.25rem;
+
+  display: grid;
+  gap: 2.5rem;
+}
+
+.drawing {
+  position: relative;
+  border-top: 1px solid var(--line);
+  view-timeline: --drawing;
+}
+
+.lanes li {
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  transition: color 300ms;
+}
+
+.lanes li[data-active] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.board {
+  position: absolute;
+  inset: 0 0 0 var(--names);
+}
+
+.board svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.track,
+.progress {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.track {
+  stroke: color-mix(in srgb, var(--accent) 28%, var(--paper));
+}
+
+.progress {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: 1 1;
+}
+
+.stop {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.head {
+  display: none;
+  fill: var(--accent);
+  stroke: var(--paper);
+  stroke-width: 3;
+}
+
+.steps li {
+  padding: 1rem 0 1.125rem 1.25rem;
+  border-left: 2px solid var(--line);
+  color: var(--ink-soft);
+  text-wrap: pretty;
+  transition:
+    color 300ms,
+    border-color 300ms;
+}
+
+.steps h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.steps p {
+  margin-top: 0.125rem;
+}
+
+.steps li[data-active] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.steps li[data-active] h3 {
+  color: var(--accent);
+}
+
+/* Above the list, all of the way is drawn while the drawing passes. */
+@media (max-width: 59.98rem) and (prefers-reduced-motion: no-preference) {
+  .progress {
+    animation: draw linear backwards;
+    animation-timeline: --drawing;
+    animation-range: entry 50% cover 55%;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* Beside the list, it stays in the middle of the window and goes as far as the reader. */
+@media (min-width: 60rem) {
+  .flow {
+    --row: 3.75rem;
+    --names: 9.5rem;
+
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: clamp(3rem, 6vw, 7rem);
+  }
+
+  .drawing {
+    align-self: start;
+    position: sticky;
+    top: max(6rem, calc(50svh - 11.25rem));
+  }
+
+  .lanes li {
+    font-size: 0.9375rem;
+  }
+
+  .progress {
+    stroke-dashoffset: calc(1 - var(--progress));
+  }
+
+  .progress[data-hidden] {
+    visibility: hidden;
+  }
+
+  .stop:not([data-passed]) {
+    fill: var(--paper);
+    stroke: color-mix(in srgb, var(--accent) 45%, var(--paper));
+  }
+
+  .head {
+    display: inline;
+    offset-distance: calc(var(--progress) * 100%);
+  }
+
+  .steps li {
+    padding-block: 1.625rem;
+    font-size: 1.125rem;
+  }
+
+  .steps h3 {
+    font-size: 1.125rem;
+  }
+}
+
+@media (min-width: 60rem) and (prefers-reduced-motion: no-preference) {
+  .progress,
+  .head {
+    transition: 700ms cubic-bezier(0.65, 0, 0.35, 1);
+    transition-property: stroke-dashoffset, offset-distance;
+  }
+
+  /* A stop lights up when the line has almost come to it. */
+  .stop {
+    transition: 200ms 560ms;
+    transition-property: fill, stroke;
+  }
+}

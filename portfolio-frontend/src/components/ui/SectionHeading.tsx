@@ -21,7 +21,7 @@ export default function SectionHeading({ id, label, endpoint, quiet, strong, chi
   const [method, path] = endpoint?.split(" ") ?? [];
 
   return (
-    <div className={styles.heading}>
+    <div>
       <p className={styles.label}>
         {label}
         {endpoint && (

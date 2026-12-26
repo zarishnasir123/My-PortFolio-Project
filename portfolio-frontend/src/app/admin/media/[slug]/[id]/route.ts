@@ -14,11 +14,7 @@ export async function GET(_: Request, { params }: RouteContext<"/admin/media/[sl
   try {
     const picture = await adminSend(`projects/${segment(slug)}/images/${segment(id)}/`);
     return new Response(picture.body, {
-      headers: {
-        "Content-Type": picture.headers.get("Content-Type") ?? "application/octet-stream",
-        // A picture never changes under its id, but nobody except this browser may keep it.
-        "Cache-Control": "private, max-age=3600",
-      },
+      headers: { "Content-Type": picture.headers.get("Content-Type") ?? "application/octet-stream" },
     });
   } catch (error) {
     // notFound() has to get through.

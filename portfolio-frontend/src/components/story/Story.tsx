@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useSectionFocus } from "@/hooks/useSectionFocus";
 import {
   giveUpStory,
   hasGraphicsCard,
@@ -53,6 +54,7 @@ export default function Story({ screen, children }: StoryProps) {
   const [story] = useState(() => new StoryEngine());
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [isLive, setIsLive] = useState(false);
+  useSectionFocus();
 
   useEffect(() => {
     if (!isPlaying || !root.current) return;

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
 
 import AdminPage from "@/components/admin/AdminPage";
 import Inbox from "@/components/admin/Inbox";
 import { load } from "@/lib/admin/api";
-import { MESSAGES_PER_PAGE, readInboxQuery } from "@/lib/admin/inbox";
+import { MESSAGES_PER_PAGE, inboxAddress, readInboxQuery } from "@/lib/admin/inbox";
 import type { AdminMessageRow } from "@/types/admin";
 import type { Page } from "@/types/api";
 
@@ -24,5 +25,9 @@ async function Messages({ searchParams }: Pick<Props, "searchParams">) {
   const query = new URLSearchParams({ page: String(page), page_size: String(MESSAGES_PER_PAGE) });
   if (status) query.set("status", status);
 
-  return <Inbox messages={await load<Page<AdminMessageRow>>(`messages/?${query}`)} status={status} page={page} />;
+  // The last page is gone after its only message was read or put away.
+  const messages = await load<Page<AdminMessageRow>>(`messages/?${query}`, () =>
+    page > 1 ? redirect(inboxAddress({ status, page: 1 })) : notFound(),
+  );
+  return <Inbox messages={messages} status={status} page={page} />;
 }

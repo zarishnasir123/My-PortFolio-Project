@@ -49,9 +49,12 @@
 /*
  * In a narrow window it is longer than the window, so it scrolls over the desk like any page.
  * Once the message has been sent, only the desk and the confirmation are left.
+ *
+ * The section is a .beat too. A production build puts the stylesheets into another order than
+ * the development server, so "section" is there to make these rules stronger than those.
  */
 @media (max-width: 59.98rem), (max-aspect-ratio: 11 / 10) {
-  :global(:root[data-story]) .contact {
+  :global(:root[data-story]) section.contact {
     --desk: 44svh;
     height: auto;
   }
@@ -64,6 +67,8 @@
     position: relative;
     height: auto;
     padding-top: var(--desk);
+    /* It is as high as what is in it, so that has to be laid out from the beginning. */
+    content-visibility: visible;
   }
 
   :global(:root[data-story]) .contact .columns:not(:has([data-sent])) {
@@ -73,7 +78,7 @@
 
 /* Otherwise all of it has to fit into the window: the heading, the form, and the other ways in one row. */
 @media (min-width: 60rem) and (min-aspect-ratio: 11 / 10) {
-  :global(:root[data-story]) .contact {
+  :global(:root[data-story]) section.contact {
     --title: clamp(1.75rem, min(2.9vw, 5.8svh), 3.5rem);
   }
 
@@ -109,6 +114,25 @@
   /* The address itself is in the link. */
   :global(:root[data-story]) .address {
     display: none;
+  }
+}
+
+/* A low window has no room for the sentence below the heading, and even less when fields are missing. */
+@media (min-width: 60rem) and (min-aspect-ratio: 11 / 10) and (max-height: 42rem) {
+  :global(:root[data-story]) .invitation h2 + p {
+    display: none;
+  }
+}
+
+@media (min-width: 60rem) and (min-aspect-ratio: 11 / 10) and (max-height: 54rem) {
+  :global(:root[data-story]) .columns:has([aria-invalid]) .invitation h2 + p {
+    display: none;
+  }
+
+  /* With such messages it can still be too high. Then it grows, and the window scrolls on to the rest. */
+  :global(:root[data-story]) .contact .scene:has([aria-invalid], form [role="status"]:not(:empty)) {
+    height: auto;
+    min-height: 100svh;
   }
 }
 

@@ -4,7 +4,8 @@
  * Nothing is hidden by the server. Only when this script runs does an element that is
  * still below the window get data-reveal="waiting", and the stylesheet of the element
  * says what that looks like. So without JavaScript, or when it fails, all of the page
- * can be read.
+ * can be read. The browser lays out the scenes of the story late, and until then what is in
+ * them has no size. That waits too.
  */
 let observer: IntersectionObserver | undefined;
 
@@ -20,7 +21,7 @@ export function revealOnScroll(element: HTMLElement): () => void {
 function update(entries: IntersectionObserverEntry[]): void {
   for (const { target, isIntersecting, boundingClientRect } of entries) {
     const element = target as HTMLElement;
-    if (!isIntersecting && boundingClientRect.top > 0) {
+    if (!isIntersecting && (boundingClientRect.top > 0 || boundingClientRect.width === 0)) {
       element.dataset.reveal = "waiting";
       continue;
     }

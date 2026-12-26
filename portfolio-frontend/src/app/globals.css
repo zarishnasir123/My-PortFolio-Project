@@ -87,23 +87,23 @@ html {
   cursor: var(--cursor);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  /* A link to a section stops below the bar at the top. */
+  /*
+   * A link to a section stops below the bar at the top. It goes there at once: with a smooth
+   * way, Back would fly there too, from the top of the page.
+   */
   scroll-padding-top: 4.5rem;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
+/* While the story plays, a scene fills the window, so nothing is hidden below the bar. */
+:root[data-story] {
+  scroll-padding-top: 0;
 }
 
-/*
- * While the story plays, a scene fills the window, so nothing is hidden below the bar. And
- * whoever follows a link to a section gets a cut and not a flight through all scenes.
- */
-:root[data-story] {
-  scroll-behavior: auto;
-  scroll-padding-top: 0;
+/* In a low window, such as the one of a small laptop, every scene still has to fit. */
+@media (min-width: 60rem) and (max-height: 36rem) {
+  :root[data-story] {
+    font-size: 87.5%;
+  }
 }
 
 /* While the menu is open, the page behind it stays where it is. */

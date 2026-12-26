@@ -1,8 +1,10 @@
+import { cacheLife } from "next/cache";
+
+import { GitHub, LinkedIn, Mail } from "@/components/ui/icons";
 import Reveal from "@/components/ui/Reveal";
 import Signature from "@/components/ui/Signature";
 import SmartLink from "@/components/ui/SmartLink";
 import { SECTIONS, sectionHref } from "@/content/navigation";
-import { apiBaseUrl } from "@/lib/api/client";
 import type { Profile } from "@/types/api";
 
 import styles from "./SiteFooter.module.css";
@@ -11,11 +13,18 @@ export interface SiteFooterProps {
   profile: Profile;
 }
 
-export default function SiteFooter({ profile }: SiteFooterProps) {
+export default async function SiteFooter({ profile }: SiteFooterProps) {
+  const { full_name, email, github_url, linkedin_url } = profile;
+  const mail = email && `mailto:${email}`;
   const elsewhere = [
-    { label: "GitHub", href: profile.github_url },
-    { label: "LinkedIn", href: profile.linkedin_url },
-    { label: profile.email, href: profile.email && `mailto:${profile.email}` },
+    { label: "GitHub", href: github_url },
+    { label: "LinkedIn", href: linkedin_url },
+    { label: email, href: mail },
+  ].filter(({ href }) => href);
+  const icons = [
+    { name: "Email", href: mail, icon: <Mail /> },
+    { name: "LinkedIn", href: linkedin_url, icon: <LinkedIn /> },
+    { name: "GitHub", href: github_url, icon: <GitHub /> },
   ].filter(({ href }) => href);
 
   return (
@@ -29,16 +38,28 @@ export default function SiteFooter({ profile }: SiteFooterProps) {
       </Reveal>
       <div className={styles.note}>
         <p>
-          {profile.full_name}
-          {profile.location && <>, {profile.location}</>}
+          © {await currentYear()} {full_name}
         </p>
-        <p>
-          The content of this site comes from my own Django REST Framework API.{" "}
-          <a href={`${apiBaseUrl()}/api/docs/`}>Read its documentation</a>
-        </p>
+        <ul className={styles.icons}>
+          {icons.map(({ name, href, icon }) => (
+            <li key={name}>
+              <SmartLink href={href}>
+                {icon}
+                <span className="visually-hidden">{name}</span>
+              </SmartLink>
+            </li>
+          ))}
+        </ul>
       </div>
     </footer>
   );
+}
+
+/** The year of the copyright. It is read again once a day, so that it changes at New Year by itself. */
+async function currentYear(): Promise<number> {
+  "use cache";
+  cacheLife({ revalidate: 24 * 60 * 60 });
+  return new Date().getFullYear();
 }
 
 function Links({ title, links }: { title: string; links: { label: string; href: string }[] }) {

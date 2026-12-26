@@ -34,6 +34,7 @@ export interface ApiRequest {
   body?: FormData | object;
   /** The access token of the dashboard. */
   token?: string;
+  headers?: Record<string, string>;
 }
 
 /** The address of the Django site, without a slash at the end. */
@@ -53,7 +54,7 @@ export async function request<T>(path: string, options?: ApiRequest): Promise<T>
 /** The same for an answer that is not JSON, such as a picture. */
 export async function send(path: string, options: ApiRequest = {}): Promise<Response> {
   const { method = "GET", body, token } = options;
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({ Accept: "application/json", ...options.headers });
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let payload: BodyInit | undefined;

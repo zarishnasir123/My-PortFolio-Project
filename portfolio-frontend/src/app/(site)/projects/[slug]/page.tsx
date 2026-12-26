@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 
-import CaseCover from "@/components/case-study/CaseCover";
 import CaseHeader from "@/components/case-study/CaseHeader";
-import CaseRequest from "@/components/case-study/CaseRequest";
-import Chapters from "@/components/case-study/Chapters";
+import { Challenges, Details, Overview, Problem } from "@/components/case-study/CaseTexts";
+import Journey from "@/components/case-study/Journey";
 import NextProject from "@/components/case-study/NextProject";
+import Screens from "@/components/case-study/Screens";
 import StructuredData from "@/components/seo/StructuredData";
 import { SYSTEMS } from "@/content/systems";
 import { getProfile } from "@/lib/api/profile";
@@ -67,15 +67,20 @@ export default async function ProjectPage({ params }: Props) {
   const position = projects.findIndex((other) => other.slug === slug);
   const next = projects[(position + 1) % projects.length];
   const system = SYSTEMS[slug];
+  // The cover is at the top already.
+  const pictures = project.images.filter(({ url }) => url !== project.cover_image?.url);
 
   return (
     <ViewTransition enter="page" exit="page" default="none">
       <article>
         <StructuredData data={structuredData(project, profile)} />
         <CaseHeader project={project} />
-        {project.cover_image && <CaseCover image={project.cover_image} />}
-        {system && <CaseRequest system={system} slug={project.slug} project={project.title} />}
-        <Chapters project={project} />
+        <Overview project={project} />
+        <Problem project={project} />
+        {system && <Journey system={system} />}
+        <Details project={project} />
+        <Challenges project={project} />
+        {pictures.length > 0 && <Screens images={pictures} />}
         {next && next.slug !== slug && <NextProject project={next} />}
       </article>
     </ViewTransition>

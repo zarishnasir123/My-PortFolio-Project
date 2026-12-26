@@ -1,5 +1,9 @@
+import type { Metadata } from "next";
+
 import Panel from "@/components/admin/Panel";
 import { TextLink } from "@/components/ui/Button";
+
+export const metadata: Metadata = { title: "Not found" };
 
 export default function DashboardNotFound() {
   return (

@@ -13,16 +13,17 @@ import type { ScreenContent } from "@/components/story/LaptopScreen";
 import Story from "@/components/story/Story";
 import { getEducation } from "@/lib/api/education";
 import { getProfile } from "@/lib/api/profile";
-import { getFeaturedProjects, getProjects } from "@/lib/api/projects";
+import { getFeaturedProjects, getProject, getProjects } from "@/lib/api/projects";
 import { getSkillGroups } from "@/lib/api/skills";
 import { person } from "@/lib/person";
+import { firstPoint } from "@/lib/rich-text";
 
 /** So many projects get a stop of their own in the story. The others follow in a list. */
 const MOST_STOPS = 5;
 
 export async function generateMetadata(): Promise<Metadata> {
   const profile = await getProfile();
-  const title = `${profile.full_name}, ${profile.professional_title}`;
+  const title = profile.full_name;
   const description = profile.short_bio;
 
   return {
@@ -48,15 +49,19 @@ export default async function HomePage() {
     ...featured,
     ...projects.filter(({ slug }) => !featured.some((project) => project.slug === slug)),
   ];
-  const stops = ordered.slice(0, MOST_STOPS);
+  const stops = await Promise.all(
+    ordered.slice(0, MOST_STOPS).map(async (card) => {
+      const project = await getProject(card.slug);
+      return { ...card, challenge: firstPoint(project?.technical_challenges ?? "") };
+    }),
+  );
   const { full_name, professional_title, location } = profile;
   const screen: ScreenContent = {
     person: { full_name, professional_title, location },
-    projects: stops.map(({ slug, title, technologies, cover_image }) => ({
+    projects: stops.map(({ slug, title, cover_image }) => ({
       slug,
       title,
-      stack: technologies.map(({ name }) => name),
-      picture: cover_image && { src: cover_image.url, alt: cover_image.alt_text },
+      picture: cover_image?.url ?? null,
     })),
     groups: skillGroups.map(({ name, skills }) => ({ name, skills: skills.map((skill) => skill.name) })),
     education: education.map(({ institution, degree, field_of_study }) => ({

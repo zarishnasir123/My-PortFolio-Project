@@ -1,0 +1,67 @@
+.pair,
+.single {
+  padding: clamp(3.5rem, 6.5vw, 6.5rem) var(--gutter);
+}
+
+.pair {
+  display: grid;
+  gap: clamp(3rem, 6vw, 7rem);
+}
+
+/* A part without a background that follows another one needs no room of its own above. */
+.pair:not(.problem) + .single,
+.single + .single {
+  padding-top: 0;
+}
+
+.overview {
+  padding-top: clamp(2.5rem, 4vw, 4rem);
+}
+
+.lead {
+  font-size: 1.125rem;
+  line-height: 1.65;
+}
+
+/* The first paragraph says it all, the others add to it. */
+.lead p:first-child {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.3125rem, 1.75vw, 1.6875rem);
+  letter-spacing: -0.012em;
+  line-height: 1.42;
+}
+
+.lead p + p {
+  max-width: 40em;
+  color: var(--ink-soft);
+}
+
+.panel {
+  align-self: start;
+  padding: clamp(1.5rem, 2.4vw, 2.25rem);
+  border: 1px solid color-mix(in srgb, var(--button) 55%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--button) 16%, var(--paper));
+}
+
+.problem {
+  border-block: 1px solid var(--line);
+  background: var(--raised);
+  font-size: clamp(1.0625rem, 1.3vw, 1.25rem);
+  line-height: 1.6;
+}
+
+@media (min-width: 60rem) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pair > :only-child {
+    grid-column: 1 / -1;
+    max-width: 48rem;
+  }
+
+  .overview {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+}

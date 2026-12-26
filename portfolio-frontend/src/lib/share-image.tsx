@@ -102,7 +102,7 @@ export function shareImage({ label, title, text: description, note, system }: Sh
   );
 }
 
-/** The line of components/projects/RequestLine, from one edge of the picture to the other. */
+/** The line of components/case-study/SystemFlow, from one edge of the picture to the other. */
 function Drawing({ system: { lanes, steps } }: { system: System }) {
   const size = { width: SHARE_IMAGE_SIZE.width, height: 96 };
   const line = drawRequestLine(steps.map(({ lane }) => lane), lanes.length, { ...size, radius: 8 });

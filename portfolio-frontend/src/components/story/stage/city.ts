@@ -61,16 +61,6 @@ export function createCity(pack: AssetPack, laptop: Laptop): Actor {
     scenery: "City",
     wave: 0.6,
     length: 11,
-    steps: [
-      [0, 0.9],
-      [0.9, 2.5],
-      [2.5, 2.5],
-      [2.5, 5.2],
-      [5.2, 5.9],
-      [5.9, 5.9],
-      [5.9, 7.6],
-      [7.6, 9.8],
-    ],
     actors: [start, end, rider, route, ...rings],
     play(now) {
       const isOver = smooth(now, 10.4, 11);

@@ -26,6 +26,6 @@ export const JOURNEY: readonly JourneyStep[] = [
   },
   {
     title: "This portfolio",
-    text: "A Django REST Framework API with its own dashboard. Everything you read here about me and my projects comes from it.",
+    text: "A Django REST Framework API with its own dashboard. My profile, projects, skills and education on this page come from it.",
   },
 ];

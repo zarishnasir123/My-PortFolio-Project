@@ -7,7 +7,6 @@
   transition:
     opacity 700ms ease-out,
     translate 1000ms var(--ease);
-  transition-delay: var(--delay, 0ms);
 }
 
 /* The edge from behind which a line comes up. It leaves room for the tail of a "g". */

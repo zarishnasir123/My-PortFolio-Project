@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import styles from "./AdminNav.module.css";
 
@@ -22,10 +22,27 @@ export interface AdminNavProps {
 
 export default function AdminNav({ messages }: AdminNavProps) {
   const pathname = usePathname();
+  const row = useRef<HTMLUListElement>(null);
+
+  // On a phone the row is longer than the window. The link of this page comes to its middle, and
+  // again when the number of new messages is there and makes the row longer.
+  useEffect(() => {
+    const list = row.current;
+    if (!list) return;
+    const center = () => {
+      const link = list.querySelector("[aria-current]")?.getBoundingClientRect();
+      if (!link) return;
+      const { left, width } = list.getBoundingClientRect();
+      list.scrollLeft += link.left + link.width / 2 - (left + width / 2);
+    };
+    const observer = new ResizeObserver(center);
+    for (const item of list.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [pathname]);
 
   return (
     <nav aria-label="Dashboard" className={styles.nav}>
-      <ul>
+      <ul ref={row}>
         {LINKS.map(({ href, label }) => {
           const isHere = pathname === href;
           // A project or a message belongs to its list.

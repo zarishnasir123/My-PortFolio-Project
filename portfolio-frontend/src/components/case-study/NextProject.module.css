@@ -1,12 +1,18 @@
 .next a {
-  position: relative;
   display: grid;
-  justify-items: start;
-  gap: 1rem;
-  padding: clamp(4rem, 8vw, 7rem) var(--gutter);
+  gap: 2.5rem;
+  padding: clamp(3.5rem, 6vw, 6rem) var(--gutter);
   border-top: 1px solid var(--line);
   background: var(--raised);
   text-decoration: none;
+}
+
+.text {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: 1rem;
+  overflow-wrap: anywhere;
 }
 
 .label {
@@ -16,7 +22,7 @@
 .title {
   color: var(--accent);
   font-family: var(--font-display), Georgia, serif;
-  font-size: clamp(2.5rem, 7vw, 6.5rem);
+  font-size: clamp(2.25rem, 4.6vw, 4.5rem);
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -25,25 +31,50 @@
 
 .description {
   max-width: 34em;
-  padding-right: 3rem;
   font-size: 1.125rem;
   text-wrap: pretty;
 }
 
 .next svg {
-  position: absolute;
-  right: var(--gutter);
-  bottom: clamp(4rem, 8vw, 7rem);
-  width: clamp(2rem, 4vw, 3.5rem);
-  height: clamp(2rem, 4vw, 3.5rem);
-  color: var(--accent);
+  width: 3.25rem;
+  height: 3.25rem;
+  margin-top: 0.5rem;
+  padding: 0.875rem;
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--button-ink);
   transition: translate 500ms var(--ease);
 }
 
 .next a:hover svg {
-  translate: 0.75rem;
+  translate: 0.5rem;
+}
+
+.picture {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.picture img {
+  object-fit: cover;
+  object-position: left top;
+  transition: scale 900ms var(--ease);
+}
+
+.next a:hover .picture img {
+  scale: 1.03;
 }
 
 .next a:focus-visible {
   outline-offset: -6px;
+}
+
+@media (min-width: 60rem) {
+  .next a:has(.picture) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(3rem, 6vw, 7rem);
+  }
 }

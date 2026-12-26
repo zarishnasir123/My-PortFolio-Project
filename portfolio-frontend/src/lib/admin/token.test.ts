@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { expiresAt } from "./token.ts";
+import { expiresAt, tokenName } from "./token.ts";
 
 const token = (payload: unknown) =>
   `header.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.signature`;
@@ -14,4 +14,8 @@ test("what is no token has run out long ago", () => {
   for (const value of ["", "abc", "a.b.c", token({}), token({ exp: "soon" }), token(null)]) {
     assert.equal(expiresAt(value), 0);
   }
+});
+
+test("the name of a token is the end of its signature", () => {
+  assert.equal(tokenName("header.payload.signature-0123456789ab"), "0123456789ab");
 });

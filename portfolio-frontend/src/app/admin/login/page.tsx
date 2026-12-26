@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import LogoMark from "@/components/ui/LogoMark";
 import AdminForm from "@/components/admin/AdminForm";
 import { TextField } from "@/components/admin/Field";
-import SmartLink from "@/components/ui/SmartLink";
 import { logIn } from "@/lib/admin/actions/session";
 
 import styles from "./page.module.css";
@@ -19,7 +18,7 @@ export default function LoginPage() {
         </span>
         <h1>Dashboard</h1>
         <p className={styles.text}>Only for the owner of this site.</p>
-        <AdminForm action={logIn} submit="Log in" pending="Logging in…">
+        <AdminForm action={logIn} submit="Log in" pending="Logging in…" asksBeforeLeaving={false}>
           <TextField
             name="username"
             label="Username"
@@ -31,9 +30,11 @@ export default function LoginPage() {
           <TextField name="password" label="Password" type="password" autoComplete="current-password" required />
         </AdminForm>
       </div>
-      <SmartLink href="/" className={styles.back}>
+      {/* A whole new page, because the story may do more than the policy of the dashboard allows. */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+      <a href="/" className={styles.back}>
         Back to the site
-      </SmartLink>
+      </a>
     </main>
   );
 }

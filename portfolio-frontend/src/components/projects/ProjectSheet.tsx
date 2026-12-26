@@ -1,19 +1,24 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ViewTransition } from "react";
 
 import { ButtonLink, TextLink } from "@/components/ui/Button";
 import { ArrowOut } from "@/components/ui/icons";
-import { SYSTEMS } from "@/content/systems";
+import { InlineText } from "@/components/ui/RichText";
+import ScreenFrame from "@/components/ui/ScreenFrame";
+import { shortUrl } from "@/lib/format";
+import type { TitledText } from "@/lib/rich-text";
 import type { ProjectCard } from "@/types/api";
 
 import styles from "./ProjectSheet.module.css";
-import RequestLine from "./RequestLine";
+
+/** A project with the first of its challenges, which the list of projects does not have. */
+export interface ProjectWithChallenge extends ProjectCard {
+  challenge: TitledText | null;
+}
 
 /** One project on the landing page. */
-export default function ProjectSheet({ project }: { project: ProjectCard }) {
-  const { slug, title, short_description, cover_image, technologies, github_url, live_url } = project;
-  const system = SYSTEMS[slug];
+export default function ProjectSheet({ project }: { project: ProjectWithChallenge }) {
+  const { slug, title, short_description, cover_image, technologies, github_url, live_url, challenge } = project;
   const href = `/projects/${slug}`;
 
   return (
@@ -33,6 +38,20 @@ export default function ProjectSheet({ project }: { project: ProjectCard }) {
               <li key={id}>{name}</li>
             ))}
           </ul>
+        )}
+        {challenge && (
+          <div className={styles.challenge}>
+            <h4>The hard part</h4>
+            <p>
+              {challenge.title && (
+                <strong>
+                  {challenge.title}
+                  {/[?!]$/.test(challenge.title) ? " " : ". "}
+                </strong>
+              )}
+              <InlineText parts={challenge.text} />
+            </p>
+          </div>
         )}
         <div className={styles.links}>
           <ButtonLink href={href}>
@@ -55,19 +74,13 @@ export default function ProjectSheet({ project }: { project: ProjectCard }) {
         </div>
       </div>
 
-      {system ? (
-        <RequestLine system={system} slug={slug} project={title} />
-      ) : (
-        cover_image && (
-          <figure className={styles.cover}>
-            <Image
-              src={cover_image.url}
-              alt={cover_image.alt_text}
-              fill
-              sizes="(min-width: 60rem) 50vw, 100vw"
-            />
-          </figure>
-        )
+      {cover_image && (
+        <ScreenFrame
+          image={cover_image}
+          address={shortUrl(live_url) || title}
+          sizes="(min-width: 60rem) 50vw, 100vw"
+          className={styles.cover}
+        />
       )}
     </article>
   );

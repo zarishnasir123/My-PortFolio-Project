@@ -1,6 +1,6 @@
 import { Group, MathUtils, Mesh } from "three";
 
-import { land } from "@/lib/animation/math";
+import { land, smooth } from "@/lib/animation/math";
 import type { StoryEngine } from "@/lib/story/engine";
 import { DESK_TOP } from "@/lib/story/script";
 
@@ -50,7 +50,8 @@ export function createDesk({ part, light }: DeskAssets): Actor {
 
       // The others do not all come at the same time.
       const right = story.value((cue) => cue.right);
-      light.things.value.y = right;
+      // Where they stand it is dark on the desk, so the light waits until they cover that.
+      light.things.value.y = smooth(right, 0.55, 1);
       grow(mug, land(right, 0, 0.7));
       grow(plant, land(right, 0.15, 0.85));
       grow(lamp, land(right, 0.3, 1));

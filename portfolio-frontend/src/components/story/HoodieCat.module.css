@@ -1,0 +1,33 @@
+/* Without the story there is no cat. */
+.cat {
+  display: none;
+}
+
+/* The tag is there twice so that this wins against the rules for all parts of a scene. */
+:global(:root[data-story]) div.cat {
+  display: block;
+  position: absolute;
+  inset: 0 auto auto 0;
+  /* Below the texts, so that it never covers a link. */
+  z-index: -1;
+  padding: 0;
+  background: none;
+  /* Until the 3D scene lays it over the cat. */
+  visibility: hidden;
+}
+
+.button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button:focus-visible {
+  border-radius: 1rem;
+}

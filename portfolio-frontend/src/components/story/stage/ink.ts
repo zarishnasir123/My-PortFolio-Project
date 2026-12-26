@@ -25,8 +25,8 @@ export interface Pen {
   context: CanvasRenderingContext2D;
   width: number;
   height: number;
-  /** Writes a line of text that gets smaller until it fits into the width. */
-  write(text: string, x: number, y: number, look: Look): void;
+  /** Writes a line of text that gets smaller until it fits into the width, and says how wide it is. */
+  write(text: string, x: number, y: number, look: Look): number;
 }
 
 export interface Look {
@@ -62,6 +62,7 @@ export function writing(width: number, height: number, draw: (pen: Pen) => void)
         context.textAlign = align;
         context.fillStyle = colour;
         context.fillText(text, x, y);
+        return context.measureText(text).width;
       },
     });
   }

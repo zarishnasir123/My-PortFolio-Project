@@ -6,6 +6,8 @@
 
 .field {
   display: grid;
+  /* Two fields in one row stay on one line, also when one of them has a longer text below it. */
+  align-content: start;
   gap: 0.25rem;
 }
 

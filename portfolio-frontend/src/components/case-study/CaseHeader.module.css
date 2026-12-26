@@ -1,54 +1,51 @@
+/* The light behind the picture is the one of the lamp on the desk. */
 .header {
-  padding: clamp(7.5rem, 11vw, 10rem) var(--gutter) clamp(3.5rem, 7vw, 6rem);
+  display: grid;
+  gap: 3rem;
+  padding: 7rem var(--gutter) clamp(3.5rem, 6vw, 5.5rem);
+  background: radial-gradient(52rem 34rem at 74% 48%, rgb(171 61 89 / 0.26), transparent 72%) no-repeat;
+  /* One long word must not be wider than its column. */
+  overflow-wrap: anywhere;
 }
 
-.path {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1.5rem;
-}
-
-.path a {
+.back {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   min-height: 2.75rem;
-  color: var(--accent);
-  font-weight: 600;
+  color: var(--ink-soft);
+  font-weight: 500;
   text-decoration: none;
+  transition: color 160ms;
 }
 
-.path svg {
+.back:hover {
+  color: var(--ink);
+}
+
+.back svg {
   width: 1.125rem;
   height: 1.125rem;
   transition: translate 300ms var(--ease);
 }
 
-.path a:hover svg {
+.back:hover svg {
   translate: -0.25rem;
 }
 
-.path code {
-  color: var(--ink-soft);
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-}
-
-.method {
-  color: var(--accent);
-  font-weight: 600;
-}
-
 .header h1 {
-  margin-top: clamp(1rem, 2.5vw, 2.25rem);
+  margin-top: clamp(0.75rem, 2svh, 1.5rem);
   color: var(--accent);
   font-family: var(--font-display), Georgia, serif;
-  font-size: clamp(3rem, 10.5vw, 10.5rem);
+  font-size: clamp(3rem, 5.8vw, 6.25rem);
   font-weight: 600;
   letter-spacing: -0.045em;
-  line-height: 0.94;
+  line-height: 0.98;
   text-wrap: balance;
+}
+
+.header h1[data-long] {
+  font-size: clamp(2.375rem, 3.9vw, 4.25rem);
 }
 
 .title {
@@ -58,44 +55,38 @@
   padding-bottom: 0.08em;
 }
 
-/* A long name in one word must not be wider than a phone. */
-@media (max-width: 40rem) {
-  .header h1 {
-    overflow-wrap: anywhere;
-  }
-}
-
-.summary {
-  display: grid;
-  gap: 2.5rem;
-  margin-top: clamp(1.75rem, 4vw, 3.5rem);
-}
-
 .description {
-  max-width: 30em;
-  font-family: var(--font-display), Georgia, serif;
-  font-size: clamp(1.375rem, 2.3vw, 2.125rem);
-  letter-spacing: -0.015em;
-  line-height: 1.35;
+  max-width: 34em;
+  margin-top: clamp(1rem, 2.4svh, 1.5rem);
+  font-size: clamp(1.125rem, 1.35vw, 1.375rem);
+  line-height: 1.5;
   text-wrap: pretty;
 }
 
-.facts {
-  display: grid;
-  gap: 1.5rem;
-  align-content: start;
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-top: clamp(1.5rem, 3.6svh, 2.25rem);
 }
 
-.facts h2 {
+.technologies {
+  margin-top: clamp(1.75rem, 4.4svh, 2.75rem);
+  padding-top: 1.125rem;
+  border-top: 1px solid var(--line);
+}
+
+.technologies h2 {
   color: var(--ink-soft);
   font-size: 0.9375rem;
   font-weight: 400;
 }
 
 /* The names run on like a sentence. */
-.technologies {
-  margin-top: 0.375rem;
-  font-weight: 600;
+.technologies ul {
+  margin-top: 0.125rem;
+  font-weight: 500;
   text-wrap: pretty;
 }
 
@@ -107,38 +98,37 @@
   content: ", ";
 }
 
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
-  margin-top: 0.375rem;
-}
-
-.links a {
-  min-height: 2.25rem;
-  font-weight: 600;
-}
-
 @media (min-width: 60rem) {
-  .summary {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
-    gap: clamp(3rem, 8vw, 8rem);
+  .header {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: clamp(3rem, 5vw, 6rem);
+    min-height: min(100svh, 56rem);
+    padding-top: 6.5rem;
+  }
+
+  .header > :only-child {
+    grid-column: 1 / -1;
+    max-width: 48rem;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .path,
-  .title,
-  .summary {
+  .text > *,
+  .screen {
     animation: come-up 900ms var(--ease) calc(var(--curtain-up) + 0.1s) backwards;
   }
 
-  .summary {
-    animation-delay: calc(var(--curtain-up) + 0.22s);
+  .text > :nth-child(n + 3) {
+    animation-delay: calc(var(--curtain-up) + 0.18s);
+  }
+
+  .screen {
+    animation-delay: calc(var(--curtain-up) + 0.24s);
   }
 
   /* Whoever comes from another page has just seen the name move here. */
-  :global(:root[data-entered]) .title {
+  :global(:root[data-entered]) .text > h1 {
     animation: none;
   }
 }

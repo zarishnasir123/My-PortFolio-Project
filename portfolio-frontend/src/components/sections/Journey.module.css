@@ -1,3 +1,7 @@
+.step {
+  overflow-wrap: anywhere;
+}
+
 .step h3 {
   font-family: var(--font-display), Georgia, serif;
   font-size: clamp(1.625rem, 2.8vw, 2.375rem);

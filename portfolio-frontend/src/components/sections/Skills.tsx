@@ -16,7 +16,7 @@ export default function Skills({ groups }: { groups: SkillGroup[] }) {
       pace={0.5}
       className={styles.skills}
     >
-      <Scene side="right" className={styles.scene}>
+      <Scene side="right">
         <SectionHeading
           id="skills-title"
           label="Skills"

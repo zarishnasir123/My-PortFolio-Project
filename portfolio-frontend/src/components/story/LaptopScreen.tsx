@@ -3,21 +3,15 @@
 import Image from "next/image";
 import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
-import { SYSTEMS } from "@/content/systems";
 import type { StoryEngine } from "@/lib/story/engine";
-import { contactDraft, EMPTY_DRAFT, runningRequest, type ContactDraft } from "@/lib/story/signals";
+import { catAnswer, contactDraft, EMPTY_DRAFT, type ContactDraft } from "@/lib/story/signals";
 
 import styles from "./LaptopScreen.module.css";
 
 /** What the laptop shows. It is the same content as in the texts beside it. */
 export interface ScreenContent {
   person: { full_name: string; professional_title: string; location: string };
-  projects: {
-    slug: string;
-    title: string;
-    stack: string[];
-    picture: { src: string; alt: string } | null;
-  }[];
+  projects: { slug: string; title: string; picture: string | null }[];
   groups: { name: string; skills: string[] }[];
   education: { institution: string; degree: string; field_of_study: string }[];
 }
@@ -27,9 +21,7 @@ export interface LaptopScreenProps {
   content: ScreenContent;
 }
 
-/** So many steps of a request have room on the screen. */
-const LOG_ROWS = 4;
-/** And so many letters of what a visitor writes. Of a longer text the end is shown. */
+/** So many letters of what a visitor writes have room. Of a longer text the end is shown. */
 const LETTERS = 118;
 
 /**
@@ -43,6 +35,8 @@ export default function LaptopScreen({ story, content }: LaptopScreenProps) {
   const { beat, subject } = story.cues[stop] ?? { beat: "home", subject: "" };
   const { person, projects, groups, education } = content;
   const group = groups.find(({ name }) => name === subject);
+  const cat = useSyncExternalStore(catAnswer.subscribe, catAnswer.get, () => null);
+  const isPetted = beat === "about" && cat !== null;
 
   useLayoutEffect(() => {
     story.attachScreen(element.current);
@@ -51,8 +45,16 @@ export default function LaptopScreen({ story, content }: LaptopScreenProps) {
 
   return (
     <div ref={element} className={styles.screen}>
-      <Page isOpen={beat === "home" || beat === "about"} request="GET /api/v1/profile/">
+      <Page isOpen={beat === "home" || (beat === "about" && !isPetted)} request="GET /api/v1/profile/">
         <Json value={person} />
+      </Page>
+      {/* Somebody has petted the cat on her hoodie, and it answers like an API. */}
+      <Page
+        isOpen={isPetted}
+        request="PET /hoodie/cat"
+        status={cat?.status === 429 ? <span data-tone="bad">429 Too Many Pets</span> : undefined}
+      >
+        {cat && <Json key={JSON.stringify(cat.body)} value={cat.body as object} />}
       </Page>
       <Page isOpen={beat === "projects" && subject === ""} request="GET /api/v1/projects/">
         <Json
@@ -131,7 +133,7 @@ function Letter({ isOpen }: { isOpen: boolean }) {
 function Draft({ message, field }: Pick<ContactDraft, "message" | "field">) {
   const fields = Object.keys(message) as (keyof typeof message)[];
   return (
-    <pre className={styles.json} data-short>
+    <pre className={styles.json} data-short data-draft>
       <span>{"{"}</span>
       {fields.map((name, index) => {
         // Written the way it is sent, with \n for a new line.
@@ -152,38 +154,19 @@ function Draft({ message, field }: Pick<ContactDraft, "message" | "field">) {
   );
 }
 
-function Project({ project, isOpen }: { project: ScreenContent["projects"][number]; isOpen: boolean }) {
-  const { slug, title, stack, picture } = project;
-  const running = useSyncExternalStore(runningRequest.subscribe, runningRequest.get, () => null);
-  const system = SYSTEMS[slug];
-  const log = running?.project === slug && system ? system.steps.slice(0, running.step + 1) : [];
-  const [method, path] =
-    log.length > 0 ? ["POST", system.button] : ["GET", `/api/v1/projects/${slug}/`];
+interface ProjectProps {
+  project: ScreenContent["projects"][number];
+  isOpen: boolean;
+}
 
+/** The picture of a project fills the screen. Without a picture there is its name. */
+function Project({ project: { title, picture }, isOpen }: ProjectProps) {
   return (
     <div className={styles.page} data-open={isOpen || undefined}>
-      <p className={styles.bar}>
-        <b>{method}</b> {path} {log.length === 0 && <span>200 OK</span>}
-      </p>
       {picture ? (
-        <div className={styles.picture}>
-          <Image src={picture.src} alt="" fill sizes="50vw" />
-        </div>
+        <Image src={picture} alt="" fill sizes="50vw" className={styles.picture} />
       ) : (
-        isOpen && (
-          <div className={styles.answer}>
-            <Json value={{ title, technologies: stack }} />
-          </div>
-        )
-      )}
-      {log.length > 0 && (
-        <ol className={styles.log}>
-          {log.slice(-LOG_ROWS).map(({ lane, text }) => (
-            <li key={text}>
-              <b>{system.lanes[lane]}</b> {text}
-            </li>
-          ))}
-        </ol>
+        <p className={styles.name}>{title}</p>
       )}
     </div>
   );

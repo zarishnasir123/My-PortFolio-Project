@@ -1,5 +1,5 @@
 import ProjectRows from "@/components/projects/ProjectRows";
-import ProjectSheet from "@/components/projects/ProjectSheet";
+import ProjectSheet, { type ProjectWithChallenge } from "@/components/projects/ProjectSheet";
 import { Beat, BeatStep, Scene } from "@/components/story/Beat";
 import { ButtonLink } from "@/components/ui/Button";
 import { ArrowOut } from "@/components/ui/icons";
@@ -10,7 +10,7 @@ import styles from "./Projects.module.css";
 
 export interface ProjectsProps {
   /** The ones that get a stop of their own. */
-  featured: ProjectCard[];
+  featured: ProjectWithChallenge[];
   others: ProjectCard[];
   /** Where the code is, for the time before the first project is published. */
   githubUrl: string;
@@ -27,11 +27,11 @@ export default function Projects({ featured, others, githubUrl }: ProjectsProps)
                 id="projects-title"
                 label="Projects"
                 endpoint="GET /api/v1/projects/"
-                quiet="Press the button."
-                strong="See what happens."
+                quiet="Real problems."
+                strong="Solved in the backend."
               >
-                Every project starts with one button. Press it and follow the request through the
-                backend, step by step.
+                Every project here began with a problem. The case studies show how the system behind
+                it works.
               </SectionHeading>
             ) : (
               <SectionHeading
@@ -41,7 +41,7 @@ export default function Projects({ featured, others, githubUrl }: ProjectsProps)
                 quiet="The case studies"
                 strong="are on their way."
               >
-                The code is already public.
+                {githubUrl && "The code is already public."}
               </SectionHeading>
             )}
             {featured.length === 0 && githubUrl && (

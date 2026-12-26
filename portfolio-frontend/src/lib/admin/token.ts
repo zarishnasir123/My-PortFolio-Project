@@ -12,3 +12,11 @@ export function expiresAt(token: string): number {
     return 0;
   }
 }
+
+/**
+ * A name for a token that may stand in an address: its last characters. They tell two
+ * tokens apart, and nobody can make the token out of them.
+ */
+export function tokenName(token: string): string {
+  return token.slice(-12);
+}

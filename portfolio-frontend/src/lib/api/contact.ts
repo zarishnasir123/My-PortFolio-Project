@@ -38,7 +38,13 @@ export async function sendContactMessage(
       body: JSON.stringify({ ...values, website }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
+  } catch (error) {
+    // Django stores a message before it sends the email about it, so this one may be there.
+    if (error instanceof Error && error.name === "TimeoutError") {
+      return failed(
+        "The server took too long to answer. Your message may have arrived, so please wait a while before you send it again, or use one of the links here.",
+      );
+    }
     return failed("Your message did not get through. Please check your connection and try again.");
   }
   const body: unknown = await response.json().catch(() => null);
@@ -48,13 +54,13 @@ export async function sendContactMessage(
   if (response.status === 429) {
     const seconds = Number(response.headers.get("Retry-After"));
     const wait = seconds > 0 ? `in ${duration(seconds)}` : "later";
-    return failed(`Too many messages were sent today. Please try again ${wait}, or write an email.`, answer);
+    return failed(`Too many messages were sent today. Please try again ${wait}, or use one of the links here.`, answer);
   }
   if (response.status === 400) {
     const { fields, form } = readErrors(body);
     return { isSent: false, fields, message: form, answer };
   }
-  return failed("Something went wrong on the server. Please try again in a moment, or write an email.", answer);
+  return failed("Something went wrong on the server. Please try again in a moment, or use one of the links here.", answer);
 }
 
 function failed(message: string, answer: Answer | null = null): ContactResult {

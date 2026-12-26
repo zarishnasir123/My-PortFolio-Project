@@ -54,6 +54,11 @@ export class Attention {
     // The keyboard: look at the link or the field that has the focus.
     const onFocus = ({ target }: FocusEvent) => {
       if (!(target instanceof HTMLElement) || !target.matches(":focus-visible")) return;
+      // A section has the focus only so that the Tab key goes on from there.
+      if (target.matches("[data-beat]")) {
+        this.look(null);
+        return;
+      }
       const box = target.getBoundingClientRect();
       this.look({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
     };

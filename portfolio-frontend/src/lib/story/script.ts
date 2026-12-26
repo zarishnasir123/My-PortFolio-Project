@@ -62,6 +62,8 @@ export interface Cue extends Step {
   laptop: 0 | 1 | 2;
   /** 1 while she sits at the desk, 0 when she is not to be seen. */
   seated: number;
+  /** How much further up she sits, so that the print on her hoodie is above the desk. */
+  raised: number;
   world: WorldId | null;
   layer: LayerId | null;
   /** How many books lie on the pile, and how many lines are in the notebook. */
@@ -97,6 +99,9 @@ const NOTEBOOK: Point = [1.62, DESK_TOP, 0.74];
 /** Where she sits: right behind the desk. */
 const HER: Point = [0, DESK_TOP, 0.12];
 
+/** With this, all of the print but its lower edge is above the desk. In the first picture she sits behind the laptop. */
+const UPRIGHT = 0.13;
+
 const WHOLE_DESK: Island = { x: 0, z: 0.7, width: 5, depth: 3 };
 
 export function writeCues(steps: readonly Step[]): Cue[] {
@@ -111,6 +116,7 @@ export function writeCues(steps: readonly Step[]): Cue[] {
       step,
       laptop: 0,
       seated: 0,
+      raised: UPRIGHT,
       world: null,
       layer: null,
       books: 0,
@@ -134,6 +140,7 @@ function picture(beat: BeatId, step: number, subject: string, isLast: boolean): 
         wide: shot(LAPTOP, [0, 0, -0.51], 0, 5, 3.7, 0.5, 0.885, 0.62, 0.3),
         narrow: shot(LAPTOP, [0, 0, -0.51], 0, 5, 3.7, 0.5, 0.94, 0.4, 0.8),
         seated: 1,
+        raised: 0,
         left: 1,
         right: 1,
         notebook: 1,
@@ -144,12 +151,12 @@ function picture(beat: BeatId, step: number, subject: string, isLast: boolean): 
       return {
         wide:
           step === 0
-            ? shot(HER, [0, 0.5, 0], 9, 7, 3.1, 0.775, 0.585, 0.63, 0.31)
-            : shot(HER, [0, 0.5, 0], 4, 8, 2.9, 0.78, 0.58, 0.65, 0.32),
+            ? shot(HER, [0, 0.5, 0], 9, 7, 3.1, 0.775, 0.61, 0.63, 0.31)
+            : shot(HER, [0, 0.5, 0], 4, 8, 2.9, 0.78, 0.605, 0.65, 0.32),
         narrow:
           step === 0
-            ? shot(HER, [-0.14, 0.5, 0], 7, 7, 3.1, 0.5, 0.56, 0.72, 0.6)
-            : shot(HER, [-0.14, 0.5, 0], 3, 8, 2.9, 0.5, 0.56, 0.72, 0.62),
+            ? shot(HER, [-0.14, 0.5, 0], 7, 7, 3.1, 0.5, 0.6, 0.69, 0.6)
+            : shot(HER, [-0.14, 0.5, 0], 3, 8, 2.9, 0.5, 0.6, 0.69, 0.62),
         island: { x: 0.12, z: 0.6, width: 0.85, depth: 0.95 },
         laptop: 1,
         seated: 1,
@@ -219,6 +226,8 @@ function picture(beat: BeatId, step: number, subject: string, isLast: boolean): 
         island: { x: 0.42, z: 0.7, width: 0.92, depth: 1 },
         laptop: 2,
         right: 1,
+        // What the pen has written stays in the notebook while the story leaves it.
+        lines: Infinity,
       };
   }
 }

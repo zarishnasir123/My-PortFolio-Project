@@ -48,6 +48,12 @@ test("the journey puts one book after the other on the pile, and the cap with th
   assert.equal(CUES[7].books, Infinity);
 });
 
+test("nothing is in the notebook before its section, and what is written stays after it", () => {
+  assert.equal(CUES[7].lines, 0);
+  assert.equal(CUES[8].lines, 1);
+  assert.equal(CUES[9].lines, Infinity);
+});
+
 test("on the way the desk is there from the old place to the new one", () => {
   const from = { x: -1, z: 0.7, width: 0.5, depth: 0.5 };
   const to = { x: 1, z: 0.7, width: 0.5, depth: 0.5 };

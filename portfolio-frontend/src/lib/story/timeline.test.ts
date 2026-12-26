@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { evenPlaceAt, placeAt, presence, restsOf, scrollFor, valueAt } from "./timeline.ts";
+import { evenPlaceAt, placeAt, presence, restsOf, scrollFor } from "./timeline.ts";
 
 /** A window of 1000 pixels: a hero, a section with four steps and a last one. */
 const RESTS = restsOf([
@@ -61,13 +61,6 @@ test("only one text is there when two of them share a place", () => {
   assert.equal(presence(2.5, 2, 0.5), 0);
   assert.equal(presence(2.5, 3, 0.5), 0);
   assert.ok(presence(2.2, 2, 0.5) > 0);
-});
-
-test("a value is mixed from the two stops around the place", () => {
-  assert.equal(valueAt([1, 3, 5], 0.5), 2);
-  assert.equal(valueAt([1, 3, 5], 2), 5);
-  assert.equal(valueAt([1, 3, 5], 9), 5);
-  assert.equal(valueAt([1, 3, 5], -1), 1);
 });
 
 test("an empty page has no place to go", () => {

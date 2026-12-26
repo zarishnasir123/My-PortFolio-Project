@@ -31,13 +31,10 @@ export const viewport: Viewport = { themeColor: "#151113", colorScheme: "dark" }
 /** The frame of every page: the public ones in (site) and the dashboard in admin. */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // The script below adds an attribute before React takes over. data-scroll-behavior tells
-    // Next.js that a new page starts at its top at once, although links to a section scroll
-    // there smoothly.
+    // The script below adds an attribute before React takes over.
     <html
       lang="en"
       className={`${display.variable} ${text.variable} ${mono.variable}`}
-      data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
       <head>

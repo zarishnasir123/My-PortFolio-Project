@@ -1,6 +1,7 @@
 .introduction {
   font-family: var(--font-display), Georgia, serif;
   letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
 }
 
 .photo {
@@ -33,6 +34,7 @@
 .facts dd {
   margin-top: 0.125rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 

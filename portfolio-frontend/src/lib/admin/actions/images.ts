@@ -25,7 +25,7 @@ export async function saveImage(slug: string, id: number, _: FormState, data: Fo
 }
 
 export async function deleteImage(slug: string, id: number): Promise<FormState> {
-  return change("The picture is gone.", () =>
+  return change("Deleted.", () =>
     adminRequest(`projects/${segment(slug)}/images/${segment(id)}/`, { method: "DELETE" }),
   );
 }

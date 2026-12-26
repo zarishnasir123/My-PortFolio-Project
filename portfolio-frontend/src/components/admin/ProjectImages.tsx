@@ -42,7 +42,7 @@ export default function ProjectImages({ project: { slug, images } }: { project: 
                 <ConfirmButton
                   label="Delete picture"
                   question="Delete this picture?"
-                  text="To replace a picture, delete it and upload the new one."
+                  text="To replace a picture, delete it and upload the new one. A copy may stay online for a few hours."
                   action={deleteImage.bind(null, slug, id)}
                 />
               </div>

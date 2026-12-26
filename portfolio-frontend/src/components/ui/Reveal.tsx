@@ -8,7 +8,7 @@ import styles from "./Reveal.module.css";
 
 export interface RevealProps {
   children: ReactNode;
-  as?: "div" | "h1" | "h2" | "p" | "ul" | "ol" | "dl" | "li" | "figure";
+  as?: "div" | "h1" | "h2" | "p" | "ul" | "ol" | "dl" | "li";
   id?: string;
   className?: string;
   style?: CSSProperties;

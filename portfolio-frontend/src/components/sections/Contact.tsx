@@ -1,7 +1,10 @@
+import type { ReactNode } from "react";
+
 import ContactForm from "@/components/contact/ContactForm";
 import { Beat, BeatStep, Scene } from "@/components/story/Beat";
 import { ArrowOut } from "@/components/ui/icons";
 import SectionHeading from "@/components/ui/SectionHeading";
+import SmartLink from "@/components/ui/SmartLink";
 import { apiBaseUrl } from "@/lib/api/client";
 import { shortUrl } from "@/lib/format";
 import type { Profile } from "@/types/api";
@@ -9,8 +12,8 @@ import type { Profile } from "@/types/api";
 import styles from "./Contact.module.css";
 
 /**
- * The last scene: now the visitor presses the button. While they write, the laptop on her desk
- * shows the request that it is going to be, and then what the API has answered.
+ * The last scene. While a visitor writes, the laptop on her desk shows the request that it is
+ * going to be, and then what the API has answered.
  */
 export default function Contact({ profile }: { profile: Profile }) {
   const ways = [
@@ -36,10 +39,10 @@ export default function Contact({ profile }: { profile: Profile }) {
             <ul className={styles.ways}>
               {ways.map(({ name, href, text }) => (
                 <li key={name}>
-                  <a href={href}>
-                    <span className={styles.name}>{name}</span> <span className={styles.address}>{text}</span>
+                  <SmartLink href={href}>
+                    <span className={styles.name}>{name}</span> <span className={styles.address}>{breakable(text)}</span>
                     <ArrowOut />
-                  </a>
+                  </SmartLink>
                 </li>
               ))}
             </ul>
@@ -48,5 +51,17 @@ export default function Contact({ profile }: { profile: Profile }) {
         </BeatStep>
       </Scene>
     </Beat>
+  );
+}
+
+/** On a phone a long email address breaks after its @, and not before its last letter. */
+function breakable(address: string): ReactNode {
+  const [name, host] = address.split("@");
+  if (!host) return address;
+  return (
+    <>
+      {name}@<wbr />
+      {host}
+    </>
   );
 }

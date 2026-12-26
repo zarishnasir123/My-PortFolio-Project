@@ -5,27 +5,27 @@ import type { AdminSkillGroup } from "@/lib/admin/skills";
 import type { AdminProject } from "@/types/admin";
 
 import AdminForm from "./AdminForm";
-import { CheckField, FieldRow, TextArea, TextField } from "./Field";
+import { CheckField, FieldError, FieldRow, TextArea, TextField } from "./Field";
 import Panel from "./Panel";
 import styles from "./ProjectForm.module.css";
 import StatusBadge from "./StatusBadge";
 
 /** The texts of the case study in the order of the page. Django wants the first four for publishing. */
 const CASE_STUDY = [
-  { name: "full_description", label: "Overview", hint: "What it is, who uses it and where it runs. Needed to publish." },
-  { name: "problem_statement", label: "The problem", hint: "Needed to publish." },
-  { name: "solution", label: "The solution", hint: "Needed to publish." },
+  { name: "full_description", label: "What it does", hint: "What it is, who uses it and where it runs. Needed to publish." },
   {
     name: "personal_contributions",
     label: "My part",
     hint: "What you built yourself. In a team project, say so. Needed to publish.",
   },
+  { name: "problem_statement", label: "The problem", hint: "Needed to publish." },
+  { name: "solution", label: "The solution", hint: "Needed to publish." },
   { name: "architecture", label: "Architecture", hint: "The parts of the system, the database and the API." },
   { name: "key_features", label: "Key features", hint: undefined },
   {
     name: "technical_challenges",
-    label: "Challenges",
-    hint: "Bold words at the start of an item become its heading: - **Double booking:** row locks keep …",
+    label: "The hard parts",
+    hint: "The first item is also on the start page, so keep it short. Bold words at its start become the heading: - **Double booking:** row locks keep …",
   },
 ] as const;
 
@@ -42,6 +42,7 @@ export default function ProjectForm({ project, skillGroups }: ProjectFormProps) 
     <AdminForm
       action={project ? saveProject.bind(null, project.slug) : createProject}
       submit={project ? (isPublished ? "Save" : "Save draft") : "Create draft"}
+      leadsOn={project ? "slug" : true}
       buttons={
         project && (
           <button
@@ -72,7 +73,7 @@ export default function ProjectForm({ project, skillGroups }: ProjectFormProps) 
           label="Address"
           hint={
             project
-              ? "The end of the address of its page. When it changes, links that were already shared stop working."
+              ? "The end of the address of its page. When it changes, links that were already shared stop working, and the drawings that were made for this project disappear."
               : "The end of the address of its page. Leave it empty to build it from the title."
           }
           defaultValue={project?.slug}
@@ -99,7 +100,7 @@ export default function ProjectForm({ project, skillGroups }: ProjectFormProps) 
         ))}
       </Panel>
 
-      <Panel title="Technologies" text="They come from your skills. One that is missing has to be added there first.">
+      <Panel title="Technologies" text="They come from your skills. One that is missing has to be added there first, so save this form before you go there.">
         {skillGroups
           .filter(({ skills }) => skills.length > 0)
           .map(({ id, name, skills }) => (
@@ -118,6 +119,7 @@ export default function ProjectForm({ project, skillGroups }: ProjectFormProps) 
               ))}
             </fieldset>
           ))}
+        <FieldError name="technologies" />
       </Panel>
 
       <Panel title="Links and place">

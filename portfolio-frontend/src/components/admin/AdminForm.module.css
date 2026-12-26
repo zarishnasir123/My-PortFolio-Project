@@ -1,4 +1,5 @@
-.form {
+.form,
+.fields {
   display: grid;
   gap: 1.5rem;
 }

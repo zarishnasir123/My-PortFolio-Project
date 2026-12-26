@@ -29,14 +29,6 @@ export function createCourt(pack: AssetPack, laptop: Laptop): Actor {
     plate: "CourtPlate",
     scenery: "Court",
     length: 10.5,
-    steps: [
-      [0, 0.9],
-      [0.9, 1.7],
-      [1.7, 2.6],
-      [2.6, 5.4],
-      [5.6, 7.6],
-      [7.6, 8.6],
-    ],
     actors: [gavel, beam, ...pans, ...papers.map(({ paper }) => paper)],
     play(now) {
       const isOver = smooth(now, 9.8, 10.4);

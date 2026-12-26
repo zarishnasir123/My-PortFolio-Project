@@ -2,17 +2,37 @@ import type { NextConfig } from "next";
 
 /** Where Django runs, with its URL prefix if it has one. Only its pictures may be loaded from there. */
 const api = process.env.API_BASE_URL ? new URL(process.env.API_BASE_URL) : null;
+const isLocal = api !== null && ["localhost", "127.0.0.1"].includes(api.hostname);
+
+// The password and the tokens of the dashboard travel over this connection.
+if (api && !isLocal && api.protocol !== "https:") {
+  throw new Error("API_BASE_URL has to start with https://.");
+}
 
 /**
- * What a page may do beyond its own content. It leaves out script-src: that needs a new
- * random number in every answer, and then no page could be a static file any more.
+ * What a page may do beyond its own content. It says nothing about scripts. Next.js writes
+ * some into every page, and to tell them from a foreign one each answer would need a new
+ * random number. Then no page could be a static file any more.
  */
 const CONTENT_SECURITY_POLICY = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
-].join("; ");
+];
+
+/**
+ * The dashboard needs far less than the story. So it loads nothing from another site and
+ * sends nothing to one. A preview is a blob:, and the profile photo comes from Django.
+ */
+const DASHBOARD_POLICY = [
+  ...CONTENT_SECURITY_POLICY,
+  "default-src 'self'",
+  // While developing, React makes its error messages with eval().
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' blob: data: ${api?.origin ?? ""}`,
+];
 
 const nextConfig: NextConfig = {
   // Pages are built as static files, and "use cache" says how long each part of
@@ -43,7 +63,7 @@ const nextConfig: NextConfig = {
         ]
       : [],
     // Next.js refuses to load pictures from a private address. While developing, Django has one.
-    dangerouslyAllowLocalIP: api ? ["localhost", "127.0.0.1"].includes(api.hostname) : false,
+    dangerouslyAllowLocalIP: isLocal,
   },
 
   async redirects() {
@@ -56,11 +76,21 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
+          { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY.join("; ") },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+      {
+        // Below the rule for all pages, because the last one wins.
+        source: "/admin/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: DASHBOARD_POLICY.join("; ") },
+          { key: "X-Robots-Tag", value: "noindex" },
+          // The browser keeps no copy. After the logout, "Back" would still show it.
+          { key: "Cache-Control", value: "private, no-store" },
         ],
       },
       {

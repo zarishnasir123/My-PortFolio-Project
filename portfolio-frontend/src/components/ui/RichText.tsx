@@ -5,24 +5,25 @@ import styles from "./RichText.module.css";
 export interface RichTextProps {
   /** A text from Django, with the marks described in lib/rich-text.ts. */
   children: string;
-  /** List items that start with bold words get those as a heading beside the text. */
-  titled?: boolean;
+  /**
+   * What a list looks like. "rows" draws a line between its items. "cards" lets every item
+   * stand on its own, with the bold words at its start as the heading.
+   */
+  lists?: "plain" | "rows" | "cards";
 }
 
-export default function RichText({ children, titled = false }: RichTextProps) {
+export default function RichText({ children, lists = "plain" }: RichTextProps) {
   return (
-    <div className={titled ? `${styles.text} ${styles.titled}` : styles.text}>
+    <div className={`${styles.text} ${styles[lists]}`}>
       {parseBlocks(children).map((block, index) =>
         block.kind === "paragraph" ? (
           <p key={index}>
-            <Line parts={block.text} />
+            <InlineText parts={block.text} />
           </p>
         ) : (
           <ul key={index}>
             {block.items.map((item, position) => (
-              <li key={position}>
-                <Item parts={item} titled={titled} />
-              </li>
+              <li key={position}>{lists === "cards" ? <Card parts={item} /> : <InlineText parts={item} />}</li>
             ))}
           </ul>
         ),
@@ -31,20 +32,20 @@ export default function RichText({ children, titled = false }: RichTextProps) {
   );
 }
 
-function Item({ parts, titled }: { parts: Inline[]; titled: boolean }) {
-  const { title, text } = titled ? splitTitle(parts) : { title: null, text: parts };
-
+function Card({ parts }: { parts: Inline[] }) {
+  const { title, text } = splitTitle(parts);
   return (
     <>
-      {title && <strong>{title}</strong>}
-      <span>
-        <Line parts={text} />
-      </span>
+      {title && <h3>{title}</h3>}
+      <p>
+        <InlineText parts={text} />
+      </p>
     </>
   );
 }
 
-function Line({ parts }: { parts: Inline[] }) {
+/** A line of text with its bold words and its code. */
+export function InlineText({ parts }: { parts: Inline[] }) {
   return parts.map(({ kind, value }, index) => {
     if (kind === "strong") return <strong key={index}>{value}</strong>;
     if (kind === "code") return <code key={index}>{value}</code>;

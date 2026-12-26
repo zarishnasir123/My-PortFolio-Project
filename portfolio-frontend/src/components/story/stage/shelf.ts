@@ -23,13 +23,6 @@ export function createShelf(pack: AssetPack, laptop: Laptop): Actor {
     plate: "ShelfPlate",
     scenery: "Shelf",
     length: 10.5,
-    steps: [
-      [0, 1.1],
-      [1.1, 1.95],
-      [1.95, 2.8],
-      [2.8, 4.9],
-      [5.1, 6.6],
-    ],
     actors: [sign, ...ribbons.map(({ ribbon }) => ribbon)],
     play(now) {
       const isOver = smooth(now, 9.8, 10.4);

@@ -167,13 +167,16 @@ export class AvatarMotion {
     this.smileTarget = smiling ? 1 : 0;
   }
 
-  /** Moves everything one frame on. True as long as another frame is needed. */
-  step(seconds: number, gaze: Gaze): boolean {
+  /**
+   * Moves everything one frame on. True as long as another frame is needed. The posture is how
+   * she holds her head besides: it turns by that much, and her eyes stay on what they look at.
+   */
+  step(seconds: number, gaze: Gaze, posture: Gaze = STRAIGHT_AHEAD): boolean {
     const step = Math.min(Math.max(seconds, 0), MAX_STEP);
     const { range, pose } = this;
 
-    const headYaw = softLimit(gaze.yaw * HEAD_SHARE, range.headYaw * HEAD_YAW_REACH);
-    const headPitch = softLimit(gaze.pitch * HEAD_SHARE, range.headPitch);
+    const headYaw = softLimit(gaze.yaw * HEAD_SHARE + posture.yaw, range.headYaw * HEAD_YAW_REACH);
+    const headPitch = softLimit(gaze.pitch * HEAD_SHARE + posture.pitch, range.headPitch);
     follow(this.headYaw, headYaw, HEAD_TIME, step);
     follow(this.headPitch, headPitch, HEAD_TIME, step);
 

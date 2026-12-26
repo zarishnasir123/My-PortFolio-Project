@@ -124,10 +124,11 @@ export class StoryEngine {
       this.mouse.x = 0;
       this.mouse.y = 0;
     };
-    // Whoever goes through the page with the Tab key gets to see what has the focus.
+    // Whoever goes through the page with the Tab key gets to see what has the focus. Before the
+    // first frame the engine does not know yet where the window is.
     const focus = ({ target }: FocusEvent) => {
       const text = this.texts.find(({ element }) => element.contains(target as Node));
-      if (!text || text.stop === Math.round(this.target)) return;
+      if (!text || this.isNew || text.stop === Math.round(this.target)) return;
       window.scrollTo({ top: scrollFor(this.rests, text.stop), behavior: "instant" });
     };
 
@@ -177,10 +178,6 @@ export class StoryEngine {
 
   /** The stop that is nearest to the place. */
   getStop = (): number => this.stopNumber;
-
-  get cue(): Cue | undefined {
-    return this.cues[this.stopNumber];
-  }
 
   /** The camera of this moment. */
   get shot(): Shot {
@@ -258,8 +255,15 @@ export class StoryEngine {
       }
     }
 
-    this.viewport = { width: document.documentElement.clientWidth, height, wide };
     this.rests = restsOf(stretches);
+    // All sections are as high as the window asks for. So in a window that gets lower or higher,
+    // or with a larger text, the visitor would end up at another stop.
+    const stop = Math.round(this.target);
+    const isMoved = !this.isNew && height !== this.viewport.height;
+    if (isMoved && Math.round(placeAt(this.rests, window.scrollY)) !== stop) {
+      window.scrollTo({ top: scrollFor(this.rests, stop), behavior: "instant" });
+    }
+    this.viewport = { width: document.documentElement.clientWidth, height, wide };
     this.cues = writeCues(steps);
     this.shots = this.cues.map((cue, stop) =>
       fitShot(wide ? cue.wide : cue.narrow, this.viewport.width, height, rooms[stop]),
@@ -354,9 +358,9 @@ export class StoryEngine {
 function roomAbove(step: HTMLElement): Room {
   const scene = step.closest<HTMLElement>("[data-scene]");
   // A scene with a side has a heading that stays, above all of its steps.
-  const text = scene?.dataset.side ? scene.firstElementChild : step;
+  const text = scene?.dataset.side ? (scene.firstElementChild as HTMLElement) : step;
   if (!scene || !text) return { top: 0, bottom: window.innerHeight };
-  const start = text.getBoundingClientRect().top - scene.getBoundingClientRect().top;
-  const bottom = start + parseFloat(getComputedStyle(text).paddingTop);
+  // offsetTop leaves out the way that a heading still has to go.
+  const bottom = text.offsetTop + parseFloat(getComputedStyle(text).paddingTop);
   return { top: BAR, bottom: Math.max(BAR + LEAST_ROOM, bottom) };
 }

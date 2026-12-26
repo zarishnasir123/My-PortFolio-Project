@@ -1,8 +1,8 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useRef, useState } from "react";
-import { Mesh, PlaneGeometry, type PerspectiveCamera, type Texture } from "three";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Mesh, PlaneGeometry, type Object3D, type PerspectiveCamera, type Texture } from "three";
 
 import type { StoryEngine } from "@/lib/story/engine";
 
@@ -53,9 +53,9 @@ export default function Stage({ onLive, onLost, ...play }: StageProps) {
       dpr={pixels}
       camera={{ manual: true }}
       onCreated={({ gl }) => {
+        // To read what the graphics card says about a program, the page has to wait for it.
+        gl.debug.checkShaderErrors = process.env.NODE_ENV === "development";
         gl.domElement.addEventListener("webglcontextlost", onLost);
-        // three.js puts everything back onto the graphics card by itself.
-        gl.domElement.addEventListener("webglcontextrestored", onLive);
       }}
       // The page is clicked as if the canvas were not there.
       style={{ pointerEvents: "none" }}
@@ -83,41 +83,63 @@ function Play({ story, desk, inside, onLive, onSlow }: PlayProps) {
   const [guests, setGuests] = useState<Cast | null>(null);
   const pace = useRef({ frames: 0, slow: 0 });
 
-  // The first picture. Everything it needs is on the graphics card before it is drawn, or
-  // the page would stop for a moment.
+  /**
+   * Hands pictures and materials to the graphics card before they are needed, or the page would
+   * stop when they are drawn for the first time. They go one by one, so that no frame takes long.
+   */
+  const prepare = useCallback(
+    async (textures: Texture[], objects: Object3D[], isOver: () => boolean) => {
+      for (const texture of textures) {
+        if (isOver()) return;
+        gl.initTexture(texture);
+        await pause();
+      }
+      for (const object of objects) {
+        if (isOver()) return;
+        await gl.compileAsync(object, camera, scene);
+        await pause();
+      }
+    },
+    [gl, scene, camera],
+  );
+
+  // The first picture.
   useEffect(() => {
     let isOver = false;
     let stop = () => {};
     const begin = async () => {
-      await upload((texture) => gl.initTexture(texture), desk.textures, () => isOver);
-      if (isOver) return;
-      await gl.compileAsync(scene, camera);
+      await prepare(desk.textures, [...scene.children], () => isOver);
       if (isOver) return;
       stop = story.onFrame(() => advance(story.time));
       window.requestAnimationFrame(() => {
         if (!isOver) onLive();
       });
+      // three.js puts everything back onto the graphics card by itself.
+      gl.domElement.addEventListener("webglcontextrestored", onLive);
     };
     void begin();
     return () => {
       isOver = true;
       stop();
+      gl.domElement.removeEventListener("webglcontextrestored", onLive);
     };
-  }, [gl, scene, camera, advance, story, desk, onLive]);
+  }, [gl, scene, advance, prepare, story, desk, onLive]);
 
   // The rest of the story joins without anybody noticing.
   useEffect(() => {
     if (!inside) return;
     let isOver = false;
     const join = async () => {
-      await upload((texture) => gl.initTexture(texture), inside.textures, () => isOver);
+      // The small worlds hang on the laptop, which is on the stage already.
+      const objects = [...scene.children, ...inside.actors.flatMap(objectsOf)];
+      await prepare(inside.textures, objects, () => isOver);
       if (!isOver) setGuests(inside);
     };
     void join();
     return () => {
       isOver = true;
     };
-  }, [gl, inside]);
+  }, [scene, prepare, inside]);
 
   const actors = guests ? [...desk.actors, ...guests.actors] : desk.actors;
 
@@ -166,15 +188,7 @@ function SolidEdges() {
   return <primitive object={mesh} />;
 }
 
-/** Hands the pictures to the graphics card one by one, so that no frame takes too long. */
-async function upload(
-  send: (texture: Texture) => void,
-  textures: Texture[],
-  isOver: () => boolean,
-): Promise<void> {
-  for (const texture of textures) {
-    if (isOver()) return;
-    send(texture);
-    await new Promise((resolve) => window.setTimeout(resolve, 0));
-  }
+/** Lets the browser do what else is waiting, such as the next frame. */
+function pause(): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, 0));
 }

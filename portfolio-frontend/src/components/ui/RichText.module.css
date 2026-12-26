@@ -2,26 +2,8 @@
   display: grid;
   gap: 1rem;
   text-wrap: pretty;
-}
-
-.text ul {
-  display: grid;
-  gap: 0.75rem;
-}
-
-/* A short line instead of a dot, like the lines everywhere else on the site. */
-.text li {
-  position: relative;
-  padding-left: 1.75rem;
-}
-
-.text li::before {
-  content: "";
-  position: absolute;
-  top: 0.8em;
-  left: 0;
-  width: 1rem;
-  border-top: 1px solid var(--accent);
+  /* For long names in the code. */
+  overflow-wrap: anywhere;
 }
 
 .text strong {
@@ -34,28 +16,67 @@
   background: var(--line);
 }
 
-/* Every item is a row of its own, with its first words as the heading. */
-.titled ul {
-  gap: 0;
+.plain ul {
+  display: grid;
+  gap: 0.75rem;
 }
 
-.titled li {
-  display: grid;
-  gap: 0.375rem 2.5rem;
-  padding: 1.5rem 0;
+/* A short line instead of a dot, like the lines everywhere else on the site. */
+.plain li {
+  position: relative;
+  padding-left: 1.75rem;
+}
+
+.plain li::before {
+  content: "";
+  position: absolute;
+  top: 0.8em;
+  left: 0;
+  width: 1rem;
+  border-top: 1px solid var(--accent);
+}
+
+.rows li {
+  padding-block: 0.9375rem;
   border-top: 1px solid var(--line);
 }
 
-.titled li:last-child {
+.rows li:last-child {
   border-bottom: 1px solid var(--line);
 }
 
-.titled li::before {
-  content: none;
+.cards ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
 }
 
-@media (min-width: 48rem) {
-  .titled li {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
-  }
+.cards li {
+  padding: 1.625rem 1.5rem 1.75rem;
+  border-radius: 0.75rem;
+  background: var(--raised);
+}
+
+/* What does not stand beside another card must not be as wide as the page. */
+.cards > p,
+.cards li:only-child {
+  max-width: 48rem;
+}
+
+.cards h3 {
+  color: var(--accent);
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.cards li p {
+  margin-top: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.cards code {
+  font-size: 0.8125rem;
 }

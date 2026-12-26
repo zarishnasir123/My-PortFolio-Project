@@ -18,34 +18,61 @@ export function playsStory(): boolean {
   return document.documentElement.hasAttribute("data-story");
 }
 
+/**
+ * Runs something that may start or end the story, and says whether it has. The other page has
+ * other heights, so the visitor would end up somewhere else. This keeps them in their section.
+ */
+function change(run: () => void): boolean {
+  const before = playsStory();
+  // Only the sections of the landing page have the mark. A case study that somebody has left
+  // is still in the document.
+  const section = [...document.querySelectorAll("[data-beat]")].findLast(
+    (element) => element.getBoundingClientRect().top < window.innerHeight / 2,
+  );
+  run();
+  if (playsStory() === before) return false;
+  section?.scrollIntoView({ behavior: "instant" });
+  return true;
+}
+
 /** For everything that turns out later, such as a missing graphics card. */
 export function giveUpStory(): void {
-  delete window.askForStory;
-  document.documentElement.removeAttribute("data-story");
+  change(() => {
+    delete window.askForStory;
+    document.documentElement.removeAttribute("data-story");
+  });
 }
 
 /**
- * Calls back when a turned phone starts or ends the story. A window that only gets lower or
- * higher does not count, because the keyboard of a phone does that too.
+ * Calls back when the story starts or ends: when somebody turns their phone, and while the
+ * page is printed. A window that only gets lower or higher does not count, because the
+ * keyboard of a phone does that too.
  */
 export function onStoryChange(callback: () => void): () => void {
+  const ask = () => {
+    if (change(() => window.askForStory?.())) callback();
+  };
   let width = window.innerWidth;
   const resize = () => {
     if (window.innerWidth === width) return;
     width = window.innerWidth;
-
-    const before = playsStory();
-    const section = [...document.querySelectorAll("section[id]")].findLast(
-      (element) => element.getBoundingClientRect().top < window.innerHeight / 2,
-    );
-    window.askForStory?.();
-    if (playsStory() === before) return;
-    // The other page has other heights, so the visitor would end up somewhere else.
-    section?.scrollIntoView({ behavior: "instant" });
-    callback();
+    ask();
   };
+  // On paper all texts have to be there at once.
+  const print = () => {
+    if (change(() => document.documentElement.removeAttribute("data-story"))) callback();
+  };
+
+  // Somebody may have turned the phone on another page and come here afterwards.
+  ask();
   window.addEventListener("resize", resize);
-  return () => window.removeEventListener("resize", resize);
+  window.addEventListener("beforeprint", print);
+  window.addEventListener("afterprint", ask);
+  return () => {
+    window.removeEventListener("resize", resize);
+    window.removeEventListener("beforeprint", print);
+    window.removeEventListener("afterprint", ask);
+  };
 }
 
 /** The slow part of the question, because the browser has to start its 3D graphics for it. */

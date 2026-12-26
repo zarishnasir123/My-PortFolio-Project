@@ -1,5 +1,5 @@
 /**
- * What happens after somebody presses the button, project by project.
+ * The way of one request through a system, project by project.
  *
  * Django has no field for this, so it lives here, with the slug of the project as the
  * key. Every step was checked against the repository of the project: its design
@@ -7,8 +7,8 @@
  * entry works too, its page then has no drawing.
  */
 export interface System {
-  /** The button that starts everything, in the words of the project. */
-  button: string;
+  /** What travels through the system, for the heading "The journey of …". */
+  traveller: string;
   /** The parts of the system, from top to bottom. */
   lanes: readonly string[];
   /** The way of the request. "lane" is the position in the list above, from 0. */
@@ -22,7 +22,7 @@ export interface SystemStep {
 
 export const SYSTEMS: Readonly<Record<string, System>> = {
   trackpulse: {
-    button: "Place order",
+    traveller: "one order",
     lanes: ["Customer", "Django API", "PostgreSQL", "Dispatch worker", "Rider", "Kafka"],
     steps: [
       { lane: 0, text: "The customer sends a pickup and a drop-off." },
@@ -33,7 +33,7 @@ export const SYSTEMS: Readonly<Record<string, System>> = {
       },
       {
         lane: 3,
-        text: "A worker picks up the job. It searches free riders in rings of 3, 6 and 10 km and compares drive times.",
+        text: "A worker picks up the job. It searches for free riders in rings of 3, 6 and 10 km and compares drive times.",
       },
       {
         lane: 2,
@@ -48,7 +48,7 @@ export const SYSTEMS: Readonly<Record<string, System>> = {
     ],
   },
   bugnova: {
-    button: "Submit fix",
+    traveller: "one bug fix",
     lanes: ["Developer", "View", "Service", "PostgreSQL", "QA", "Lead"],
     steps: [
       { lane: 0, text: "The developer who is assigned to the bug submits a fix." },
@@ -72,7 +72,7 @@ export const SYSTEMS: Readonly<Record<string, System>> = {
     ],
   },
   "bookmark-management-system": {
-    button: "Save bookmark",
+    traveller: "one link",
     lanes: ["Browser or API", "Views", "Service", "SQLite", "Everyone else"],
     steps: [
       { lane: 0, text: "A link is saved with a form in the browser, or as JSON with a Bearer token." },
@@ -89,7 +89,7 @@ export const SYSTEMS: Readonly<Record<string, System>> = {
     ],
   },
   lawflow: {
-    button: "Pay installment",
+    traveller: "one payment",
     lanes: ["Client", "Express API", "Safepay sandbox", "PostgreSQL", "Lawyer"],
     steps: [
       { lane: 0, text: "A client pays one installment of the lawyer’s fee." },

@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type SyntheticEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type FormEvent,
+  type SyntheticEvent,
+} from "react";
+import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/Button";
 import { sendContactMessage } from "@/lib/api/contact";
@@ -24,6 +33,9 @@ const FIELDS: { name: ContactField; label: string; type?: string; autoComplete?:
 /** After this time the visitor should know why nothing happens yet. */
 const SLOW_MS = 5000;
 
+/** Nothing to listen to: the answer changes once, when the page starts. */
+const never = () => () => {};
+
 type State = "writing" | "sending" | "sent";
 
 export default function ContactForm({ apiUrl }: { apiUrl: string }) {
@@ -34,22 +46,16 @@ export default function ContactForm({ apiUrl }: { apiUrl: string }) {
   const [height, setHeight] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const confirmation = useRef<HTMLDivElement>(null);
+  // Before the scripts have started, the browser would send the form its own way: the message
+  // would stand in the address of the page and would never arrive.
+  const isReady = useSyncExternalStore(never, () => true, () => false);
 
-  // The button that had the focus is gone now, so the confirmation takes it. On a phone the
-  // form was longer than the window, and the desk that the message lands on is above it.
+  // On the way back to this page, what somebody has written is still in the form. After they
+  // have left it, nobody else gets to see it.
   useEffect(() => {
-    if (state !== "sent") return;
-    confirmation.current?.focus({ preventScroll: true });
-    confirmation.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-  }, [state]);
-
-  // Nobody else gets to see what was written here.
-  useEffect(() => () => contactDraft.set(EMPTY_DRAFT), []);
-
-  // After a failed try, the first field that needs a change gets the focus.
-  useEffect(() => {
-    form.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
-  }, [errors]);
+    if (form.current) contactDraft.set({ ...EMPTY_DRAFT, message: readForm(form.current).message });
+    return () => contactDraft.set(EMPTY_DRAFT);
+  }, []);
 
   // The laptop of the story shows the request that comes out of it, letter by letter. The
   // last answer stays there until the visitor changes something.
@@ -62,6 +68,18 @@ export default function ContactForm({ apiUrl }: { apiUrl: string }) {
     });
   };
 
+  // Here and below the focus moves right after the click, and not in an effect: effects run
+  // again on the way back to this page, and would pull the window down to the form.
+  const refuse = (fields: ContactErrors, message: string | null) => {
+    flushSync(() => {
+      setState("writing");
+      setErrors(fields);
+      setFailure(message);
+    });
+    // The first field that needs a change.
+    form.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+  };
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (state === "sending") return;
@@ -69,10 +87,13 @@ export default function ContactForm({ apiUrl }: { apiUrl: string }) {
     const { message: values, website } = readForm(event.currentTarget);
 
     const found = validateContact(values);
-    setErrors(found);
-    setFailure(null);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      refuse(found, null);
+      return;
+    }
 
+    setErrors({});
+    setFailure(null);
     setState("sending");
     contactDraft.set({ message: values, field: null, answer: "sending" });
     const slow = window.setTimeout(() => setIsSlow(true), SLOW_MS);
@@ -81,16 +102,20 @@ export default function ContactForm({ apiUrl }: { apiUrl: string }) {
     setIsSlow(false);
     contactDraft.set({ message: values, field: null, answer: result.answer });
 
-    if (result.isSent) {
-      const button = form.current?.querySelector("[type=submit]")?.getBoundingClientRect();
-      if (button) sentMail.set({ x: button.x + button.width / 2, y: button.y + button.height / 2 });
-      setHeight(form.current?.offsetHeight ?? 0);
-      setState("sent");
+    if (!result.isSent) {
+      refuse(result.fields, result.message);
       return;
     }
-    setState("writing");
-    setErrors(result.fields);
-    setFailure(result.message);
+    const button = form.current?.querySelector("[type=submit]")?.getBoundingClientRect();
+    if (button) sentMail.set({ x: button.x + button.width / 2, y: button.y + button.height / 2 });
+    flushSync(() => {
+      setHeight(form.current?.offsetHeight ?? 0);
+      setState("sent");
+    });
+    // The button that had the focus is gone now, so the confirmation takes it. On a phone the
+    // form was longer than the window, and the desk that the message lands on is above it.
+    confirmation.current?.focus({ preventScroll: true });
+    confirmation.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
   };
 
   if (state === "sent") {
@@ -109,8 +134,10 @@ export default function ContactForm({ apiUrl }: { apiUrl: string }) {
           type="button"
           className={styles.again}
           onClick={() => {
-            setState("writing");
             contactDraft.set(EMPTY_DRAFT);
+            // This button is gone then, so the first field takes the focus.
+            flushSync(() => setState("writing"));
+            form.current?.querySelector("input")?.focus();
           }}
         >
           Write another one
@@ -156,9 +183,17 @@ export default function ContactForm({ apiUrl }: { apiUrl: string }) {
       </div>
 
       <div className={styles.end}>
-        <Button type="submit" aria-disabled={state === "sending" || undefined} className={styles.send}>
+        <Button
+          type="submit"
+          disabled={!isReady}
+          aria-disabled={state === "sending" || undefined}
+          className={styles.send}
+        >
           {state === "sending" ? "Sending…" : "Send message"}
         </Button>
+        <noscript>
+          <p className={styles.note}>This form needs JavaScript. Without it, please use one of the links above.</p>
+        </noscript>
         <p role="status" className={failure ? styles.error : styles.note}>
           {failure ?? (isSlow ? "The server is waking up. This can take a few seconds." : "")}
         </p>
